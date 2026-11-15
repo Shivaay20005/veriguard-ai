@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -22,7 +23,9 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from src import config as C  # noqa: E402
+from src.formulaic import formulaic_signals  # noqa: E402
 from src.predict import Analyzer  # noqa: E402
+from src.provenance import invisible_scan  # noqa: E402
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -517,7 +520,9 @@ def run_model_checks() -> int:
         f"total={dirty_prov['total']} inline={dirty_prov['inline_zero_width']} "
         f"bidi={dirty_prov['bidi_without_rtl']} verdict={dirty_prov['verdict']}",
     )
-    devanagari = analyzer.analyze("\u0928\u092e\u0938\u094d\u0924\u0947\u200d\u0926\u0941\u0928\u093f\u092f\u093e " * 40, mode="essay")["provenance"]
+    # Provenance is a character scan, not a model call: test it directly now
+    # that essay mode refuses text with no readable English words.
+    devanagari = invisible_scan("\u0928\u092e\u0938\u094d\u0924\u0947\u200d\u0926\u0941\u0928\u093f\u092f\u093e " * 40)
     check(
         "Devanagari joiner is not suspicious",
         devanagari["total"] == 40
@@ -525,6 +530,29 @@ def run_model_checks() -> int:
         and devanagari["verdict"] == "present",
         f"total={devanagari['total']} inline={devanagari['inline_zero_width']} "
         f"verdict={devanagari['verdict']}",
+    )
+
+    # ---- a non-Latin submission has no readable tokens, so it must be refused
+    # instead of scored from an all-zero feature row (the 0.87 "HIGH AI" bug).
+    try:
+        analyzer.analyze("\u0928\u092e\u0938\u094d\u0924\u0947 " * 40, mode="essay")
+        check("non-English essay refused", False, "no error raised")
+    except ValueError as exc:
+        check(
+            "non-English essay refused",
+            "models read English" in str(exc),
+            str(exc)[:90],
+        )
+
+    # ---- the markdown-image stripper must stay linear. An unmatched "!["
+    # used to rescan to end-of-line from every occurrence: minutes on 200k.
+    t0 = time.perf_counter()
+    formulaic_signals("![ a" * 50_000)
+    elapsed = time.perf_counter() - t0
+    check(
+        "adversarial markdown stays linear",
+        elapsed < 3.0,
+        f"{elapsed:.2f} s on 200k chars",
     )
 
     return 0

@@ -40,7 +40,12 @@ from src.code_features import dense_features as code_dense
 from src.code_features import line_units
 from src.code_tells import code_signals, code_surface_tells
 from src.compression import compression_metrics
-from src.essay_features import buzzword_hits, dense_features as essay_dense, split_sentences
+from src.essay_features import (
+    WORD_RE,
+    buzzword_hits,
+    dense_features as essay_dense,
+    split_sentences,
+)
 from src.forensics import forensic_signals, forensic_tells
 from src.provenance import invisible_scan
 from src.formulaic import apply_override, formulaic_signals, strip_line_markers
@@ -109,7 +114,13 @@ class Analyzer:
         if not C.EVAL_REPORT.exists():
             self.load_errors.append("evaluation_report.json missing — run `python src/train.py`")
             return self
-        self.report = json.loads(C.EVAL_REPORT.read_text(encoding="utf-8"))
+        try:
+            self.report = json.loads(C.EVAL_REPORT.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            self.load_errors.append(
+                f"evaluation_report.json unreadable: {type(exc).__name__}: {exc}"
+            )
+            return self
         for prefix in ("essay", "code"):
             try:
                 self.bundles[prefix] = {
@@ -117,8 +128,12 @@ class Analyzer:
                     "models": joblib.load(self.models_dir / f"{prefix}_models.pkl"),
                     "meta": joblib.load(self.models_dir / f"{prefix}_meta.pkl"),
                 }
-            except FileNotFoundError as exc:
-                self.load_errors.append(str(exc))
+            except Exception as exc:  # noqa: BLE001 - record, never crash startup
+                # A bundle written by another sklearn version raises KeyError or
+                # ValueError from joblib, not FileNotFoundError. Recording it keeps
+                # /health answering "degraded" with the real reason instead of
+                # letting the startup hook kill the process.
+                self.load_errors.append(f"{prefix} bundle: {type(exc).__name__}: {exc}")
         return self
 
     @property
@@ -337,9 +352,21 @@ class Analyzer:
         # a real short snippet still works, but an ambiguous paste is not. This
         # runs before the character check so "hi bro so gye kya" gets the useful
         # message, not "minimum 20 characters".
+        #
+        # The count is ASCII words because that is what the featurizer reads
+        # (essay_features.WORD_RE). A 300-word Hindi or emoji submission clears
+        # `str.split()` but contributes zero tokens, and the all-zero row used
+        # to come back as a confident "HIGH AI" verdict about nothing.
         if mode != "code":
-            word_count = len(text.split())
-            if word_count < C.MIN_ESSAY_WORDS and routing["code_score"] < C.SHORT_TEXT_CODE_BYPASS:
+            split_words = len(text.split())
+            ascii_words = len(WORD_RE.findall(text))
+            if ascii_words < C.MIN_ESSAY_WORDS and routing["code_score"] < C.SHORT_TEXT_CODE_BYPASS:
+                if split_words >= C.MIN_ESSAY_WORDS:
+                    raise ValueError(
+                        f"VeriGuard's models read English. This submission has {split_words} "
+                        f"words but fewer than {C.MIN_ESSAY_WORDS} English words, so it was "
+                        "not scored. Submit an English essay, or use code mode for source files."
+                    )
                 raise ValueError(
                     f"Text too short for reliable analysis. "
                     f"Please enter at least {C.MIN_ESSAY_WORDS} words."
@@ -365,6 +392,7 @@ class Analyzer:
 
         # ---- per-model predictions
         model_rows = []
+        failed_models: list[str] = []
         weighted_sum = 0.0
         weight_total = 0.0
         for spec in C.MODEL_SPECS:
@@ -374,10 +402,12 @@ class Analyzer:
                 continue
             try:
                 prob = float(model.predict_proba(views[spec["view"]])[0, 1])
-            except Exception:  # noqa: BLE001 - a broken model must not kill the request
+            except Exception as exc:  # noqa: BLE001 - a broken model must not kill the request
+                failed_models.append(f"{key}: {type(exc).__name__}")
                 continue
             metric = metrics_by_key.get(key, {})
-            weight = max(0.05, metric.get("f1", 0.5))
+            f1 = metric.get("f1")
+            weight = max(0.05, float(f1) if isinstance(f1, (int, float)) else 0.5)
             weighted_sum += prob * weight
             weight_total += weight
             model_rows.append(
@@ -525,6 +555,7 @@ class Analyzer:
                 "lines": text.count("\n") + 1,
                 "sentences": len(split_sentences(text)) if prefix == "essay" else text.count("\n") + 1,
                 "models_evaluated": len(model_rows),
+                "models_failed": failed_models,
                 "feature_dim": int(views["hybrid"].shape[1]),
                 "selected_terms": bundle["meta"].get("selected_terms", [])[:6],
             },

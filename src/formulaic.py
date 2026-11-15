@@ -73,7 +73,6 @@ ENUM_DASH = re.compile(r"^\s{0,8}(\d{1,3})\s*[\u2013\u2014-]\s+(?=\S)")
 BULLET = re.compile(r"^\s{0,8}(?:[-*\u2022\u00b7])\s+(?=\S)")
 HEADER_HASH = re.compile(r"^\s{0,3}#{1,6}\s+")
 URL_RE = re.compile(r"https?://\S+|www\.\S+")
-IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 FENCE_RE = re.compile(r"^\s*```")
 
 # ---------------------------------------------------------------------------
@@ -155,8 +154,42 @@ def _lines(text: str) -> list[str]:
     return (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 
+def _strip_images(line: str) -> str:
+    """Remove `![alt](url)` in one forward pass.
+
+    A regex here is a liability: an unmatched `![` made the engine rescan to
+    end-of-line from every occurrence, so a 200k paste of "![ a" burned minutes
+    inside one request. This scan consumes each delimiter region exactly once.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        start = line.find("![", i)
+        if start < 0:
+            out.append(line[i:])
+            break
+        out.append(line[i:start])
+        close = line.find("]", start + 2)
+        if close < 0:
+            # No closing bracket anywhere after this point: nothing can match.
+            out.append(line[start:])
+            break
+        if close + 1 >= n or line[close + 1] != "(":
+            out.append(line[start:close + 1])
+            i = close + 1
+            continue
+        end = line.find(")", close + 2)
+        if end < 0:
+            out.append(line[start:])
+            break
+        out.append(" ")
+        i = end + 1
+    return "".join(out)
+
+
 def _strip_one(line: str) -> str:
-    line = IMAGE_RE.sub(" ", line)
+    line = _strip_images(line)
     line = URL_RE.sub(" ", line)
     line = HEADER_HASH.sub("", line)
     for pattern in (ENUM_DOT, ENUM_DASH, BULLET):

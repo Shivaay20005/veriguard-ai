@@ -802,6 +802,10 @@ Full training run on this machine: **405.6 s**.
   one or two clauses decide every feature at that length; code needs roughly 40
   characters because syntax itself is evidence. The API returns a 400 with the reason
   rather than a confident guess.
+* **English input only.** Essay mode counts English words before scoring; a submission
+  with fewer than 30 is refused rather than judged on an empty feature row. The old
+  path returned **0.87 "HIGH AI"** for Hindi and emoji pastes the featurizer could not
+  read at all — a number with no content behind it.
 * **Class imbalance in the wild.** The model is trained balanced; real submissions are
   not. Probability is not a prior-calibrated misconduct rate.
 * **Code ceiling.** Four line statistics plus TF-IDF is a thin representation. Better
@@ -824,8 +828,8 @@ Full training run on this machine: **405.6 s**.
 * `python verify.py` runs the end-to-end check: loads the bundles, analyses the four
   demo submissions, validates the response contract, checks the README drift guard,
   and prints a pass/fail table. Add `--api http://127.0.0.1:8000` to also exercise
-  every HTTP route and the live `/analyze` contract. Current counts: **187** offline,
-  **241** with the API.
+  every HTTP route and the live `/analyze` contract. Current counts: **189** offline,
+  **243** with the API.
 * Eleven of those checks read this README back: the shipped relief rate, the rescue and
   demotion counts, the stacked AUC pair, the compression AUC and its length control,
   the strongest forensic reading and its length control, the code-tell verdict and its
@@ -1207,6 +1211,7 @@ reader can re-run the proof instead of trusting the paragraph.
 | 2026-11-15 | **Gauge honours `prefers-reduced-motion`**: the counting numeral is skipped for users who ask for reduced motion | The first browser pass reported 29 score mismatches. The cause was the count-up animation under a throttled frame clock — the harness read the numeral mid-flight (2.6 % where the API said 5.25 %). The number is the product; the animation is decoration, so the value is now printed directly when motion is reduced | 29 mismatches → **0** on the same 31 cases; `frontend/app.js` → `animateNumber()` |
 | 2026-11-15 | **Complete project guide** at `docs/COMPLETE-GUIDE.md` — 1,970 lines / 105 KB: every website feature and its purpose, data provenance, cleaning steps, training stages, five-model rationale, honest metric meanings, internet-detector comparison, 100 viva answers, Hinglish scripts, glossary and a command/file map | The README records what was built; the guide answers what a teacher or examiner actually asks, in one file, with every number tied to an artifact | the file itself; linked from §7 and `SUBMISSION.md`; numbers re-read this session from `models/evaluation_report.json`, `data/processed/provenance.json` and the measurement JSONs |
 | 2026-11-15 | **Turnitin-parity guide** added at `docs/turnitin-parity-guide.md`: what the vendor publishes, the four behavioural gaps in the current segment algorithm, the corpus defects that block any FPR claim, and a three-phase build plan with acceptance gates | The comparison gets asked in every viva, and the answer had lived only in chat: the report shape is a day of work, the transformer is a week on a GPU, and document-level FPR is not measurable at all while the 644 pre-2022 human documents sit inside the training set | the file itself; its MEASURED rows come from `models/evaluation_report.json`, `data/processed/provenance.json` and the raw corpus counts |
+| 2026-11-16 | **Runtime hardening from a red-team pass** — linear markdown-image stripper (an unmatched `![` used to rescan to end-of-line from every occurrence), `/analyze-file` CPU work moved off the event loop, essay mode refuses text with fewer than 30 readable English words instead of scoring an all-zero row, corrupt bundles record a load error instead of killing startup, the 25 MB cap is checked before `await file.read()`, ensemble failures and failed PDF pages are surfaced, and the result cache is locked | Every defect sat inside an advertised limit: the 200k character cap, the 25 MB upload cap, and the "false accusation costs more" operating point. The worst was non-Latin input: a Hindi or emoji paste returned **0.8679 HIGH AI PROBABILITY** from content the featurizer never saw | `verify.py` **189 / 189** offline, **243 / 243** with `--api`; adversarial 200k paste **7.33 s** end-to-end (quadratic before: 2.45 s at 64k); `/health` max **0.217 s** during a 5.57 s upload (was blocked for the whole analysis); 26 MB upload **HTTP 400 before read**; corrupt bundle `ready=False`, 2 `load_errors` |
 
 **How to keep this file honest.** After a code change that alters behaviour, run:
 

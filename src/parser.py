@@ -13,6 +13,9 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 MAX_CHARS = 200_000
+# One constant for the upload cap: the route checks it before reading the body,
+# the parser checks it again for callers that pass bytes directly.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".text", ".rtf", ".csv", ".json", ".log",
     ".py", ".java", ".cpp", ".cc", ".c", ".h", ".hpp", ".js", ".ts", ".jsx",
@@ -59,7 +62,7 @@ def _read_plain(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def _extract_pdf(raw: bytes) -> str:
+def _extract_pdf(raw: bytes) -> tuple[str, list[int]]:
     try:
         from pypdf import PdfReader  # imported lazily so plain text works without it
     except ImportError as exc:  # pragma: no cover - pypdf is in requirements
@@ -72,25 +75,37 @@ def _extract_pdf(raw: bytes) -> str:
         except Exception as exc:  # noqa: BLE001
             raise ParseError("PDF is password protected and could not be opened") from exc
     pages: list[str] = []
-    for page in reader.pages:
+    failed: list[int] = []
+    for index, page in enumerate(reader.pages, 1):
         try:
             pages.append(page.extract_text() or "")
         except Exception:  # noqa: BLE001 - a single bad page must not kill the upload
             pages.append("")
+            failed.append(index)
     text = "\n\n".join(p for p in pages if p.strip())
     if not text.strip():
-        raise ParseError("PDF contains no extractable text (scanned image?). OCR it first.")
-    return text
+        detail = f" Pages that failed extraction: {failed}." if failed else ""
+        raise ParseError(
+            "PDF contains no extractable text (scanned image?). OCR it first." + detail
+        )
+    return text, failed
 
 
 def _extract_docx(raw: bytes) -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            xml = zf.read("word/document.xml")
+            info = zf.getinfo("word/document.xml")
+            # A small zip can inflate to gigabytes; refuse before decompressing.
+            if info.file_size > MAX_UPLOAD_BYTES:
+                raise ParseError("DOCX expands beyond the 25 MB text limit")
+            xml = zf.read(info)
     except (KeyError, zipfile.BadZipFile) as exc:
         raise ParseError("Not a valid .docx file (bad zip container)") from exc
 
-    root = ET.fromstring(xml)
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError as exc:
+        raise ParseError("DOCX XML is malformed") from exc
     blocks: list[str] = []
     table_paras = {
         id(para)
@@ -122,11 +137,14 @@ def extract_text_from_bytes(raw: bytes, filename: str) -> dict:
     ext = Path(filename).suffix.lower()
     if not raw:
         raise ParseError("Uploaded file is empty")
-    if len(raw) > 25 * 1024 * 1024:
+    if len(raw) > MAX_UPLOAD_BYTES:
         raise ParseError("File exceeds the 25 MB upload limit")
 
+    notes: dict = {}
     if ext == ".pdf":
-        text = _extract_pdf(raw)
+        text, failed_pages = _extract_pdf(raw)
+        if failed_pages:
+            notes["pages_failed"] = failed_pages
     elif ext == ".docx":
         text = _extract_docx(raw)
     elif ext in TEXT_EXTENSIONS or ext == "":
@@ -141,7 +159,7 @@ def extract_text_from_bytes(raw: bytes, filename: str) -> dict:
     text = _clean(text, preserve_indent=ext in CODE_EXTENSIONS)
     if not text:
         raise ParseError("No text could be extracted from the file")
-    return {
+    result = {
         "text": text,
         "filename": filename,
         "extension": ext or ".txt",
@@ -149,6 +167,9 @@ def extract_text_from_bytes(raw: bytes, filename: str) -> dict:
         "words": len(text.split()),
         "lines": text.count("\n") + 1,
     }
+    if notes:
+        result["notes"] = notes
+    return result
 
 
 def extract_text_from_path(path: str | Path) -> dict:

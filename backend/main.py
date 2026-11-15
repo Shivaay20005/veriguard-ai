@@ -15,8 +15,10 @@ The frontend is mounted at "/" so `uvicorn backend.main:app` serves the whole ap
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections import OrderedDict
+from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -24,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from src import config as C
 from src.code_tells import calibration_note as code_tell_calibration
@@ -31,7 +34,7 @@ from src.compression import calibration_note
 from src.data_loader import dataset_stats
 from src.forensics import calibration_note as forensic_calibration
 from src.formulaic import calibration_note as formulaic_calibration
-from src.parser import ParseError, extract_text_from_bytes
+from src.parser import MAX_UPLOAD_BYTES, ParseError, extract_text_from_bytes
 from src.predict import Analyzer
 
 MAX_TEXT_CHARS = 200_000
@@ -53,6 +56,7 @@ app.add_middleware(
 
 analyzer = Analyzer()
 _results: "OrderedDict[str, dict]" = OrderedDict()
+_results_lock = threading.Lock()
 _started_at = time.time()
 
 
@@ -180,20 +184,33 @@ async def analyze_file(
     if mode not in {"auto", "essay", "code"}:
         raise HTTPException(400, "mode must be auto, essay or code")
 
+    # Reject before buffering the body. `extract_text_from_bytes` checks the same
+    # cap again, but by then `await file.read()` has already pulled the whole
+    # upload into memory — a multi-GB body would OOM the worker first.
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(400, "File exceeds the 25 MB upload limit")
+
     raw = await file.read()
     try:
-        parsed = extract_text_from_bytes(raw, file.filename or "upload.txt")
+        parsed = await run_in_threadpool(
+            extract_text_from_bytes, raw, file.filename or "upload.txt"
+        )
     except ParseError as exc:
         raise HTTPException(400, str(exc)) from exc
 
     try:
-        result = analyzer.analyze(parsed["text"], mode=mode, filename=file.filename)
+        result = await run_in_threadpool(
+            partial(analyzer.analyze, parsed["text"], mode=mode, filename=file.filename)
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(503, str(exc)) from exc
 
-    result["file"] = {k: parsed[k] for k in ("filename", "extension", "chars", "words", "lines")}
+    file_block = {k: parsed[k] for k in ("filename", "extension", "chars", "words", "lines")}
+    if parsed.get("notes"):
+        file_block["notes"] = parsed["notes"]
+    result["file"] = file_block
     _remember(result)
     return result
 
@@ -201,14 +218,20 @@ async def analyze_file(
 # ------------------------------------------------------------------- report routes
 def _remember(result: dict) -> None:
     sid = result["submission_id"]
-    _results[sid] = result
-    while len(_results) > MAX_RESULTS:
-        _results.popitem(last=False)
+    with _results_lock:
+        _results[sid] = result
+        while len(_results) > MAX_RESULTS:
+            _results.popitem(last=False)
+
+
+def _recall(submission_id: str) -> dict | None:
+    with _results_lock:
+        return _results.get(submission_id)
 
 
 @app.get("/report/{submission_id}.txt")
 def report_txt(submission_id: str) -> PlainTextResponse:
-    result = _results.get(submission_id)
+    result = _recall(submission_id)
     if not result:
         raise HTTPException(404, "report expired or unknown submission id")
     return PlainTextResponse(
@@ -219,7 +242,7 @@ def report_txt(submission_id: str) -> PlainTextResponse:
 
 @app.get("/report/{submission_id}.csv")
 def report_csv(submission_id: str) -> Response:
-    result = _results.get(submission_id)
+    result = _recall(submission_id)
     if not result:
         raise HTTPException(404, "report expired or unknown submission id")
     return Response(

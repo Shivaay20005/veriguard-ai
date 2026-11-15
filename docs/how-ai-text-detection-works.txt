@@ -396,6 +396,11 @@ Ye trick 2025-2026 mein popular hui. Idea simple hai.
   aur router khud guess kar raha hota hai. Explicit code mode chhote
   snippet ko allow karta hai, kyunki wahan syntax khud evidence hai.
 
+  Non-English input bhi refuse hota hai: essay mode readable English words
+  count karta hai, aur jisme 30 se kam hain wo score hone ke bajaye 400
+  deta hai. Pehle Hindi ya emoji paste all-zero feature row se 0.87
+  "HIGH AI" aa jata tha - number bina content ke.
+
 4.2 Models
   Paanch classifiers: logistic regression, decision tree, naive Bayes,
   Gaussian naive Bayes, k-nearest neighbours. Har model apni probability
