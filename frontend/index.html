@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="styles.css?v=2026-11-15g" />
+<link rel="stylesheet" href="styles.css?v=2026-11-15i" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -453,16 +453,18 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
 
           <li class="pipe-card">
             <p class="pipe-kicker">02 · Regularisation</p>
-            <h4>It is stopped before it memorises</h4>
-            <p class="pipe-copy">A model that studies too long starts reciting the practice set.
-            Three checks find where that begins; the shipped settings stop short of it.</p>
+            <h4>Brakes that stop it before it memorises</h4>
+            <p class="pipe-copy">A model that studies too long starts reciting the practice set:
+            perfect on what it has seen, worse on what it hasn't. Three checks find where that
+            starts — the shipped settings keep that gap small.</p>
             <ul class="pipe-facts">
-              <li><span>Learning</span>loss falls 0.38 → 0.25, then flattens; epoch 28 is the last
-              real gain.</li>
-              <li><span>Penalty</span>C is the penalty dial. Test accuracy peaks near C = 10; by
-              C = 100 practice keeps rising while test falls.</li>
-              <li><span>Tree</span>test peaks at depth 12. An unbounded tree reaches 100% on practice
-              and 84.4% on new text — a 15.6-point gap.</li>
+              <li><span>Learning</span>practice error falls 0.38 → 0.25, then flattens; epoch 28
+              is the last real gain.</li>
+              <li><span>Penalty</span>C is the brake. Loosen it too far and practice accuracy
+              keeps climbing while accuracy on new text falls; the peak sits near
+              C&nbsp;=&nbsp;10.</li>
+              <li><span>Tree</span>test accuracy peaks at depth 12. Left to grow without limit,
+              the tree scores 100% on practice and 84.4% on new text — a 15.6-point gap.</li>
             </ul>
             <p class="pipe-foot">Shipped: LogReg C = 0.5 · tree depth 14, min leaf 6 · NB α = 0.35 ·
             KNN k = 9. None of these is a library default.</p>
@@ -518,7 +520,7 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
               </li>
             </ul>
             <p class="pipe-foot">Checked on 3,200 held-out essays at the same 80% flag line:
-            the average wrongly flags <strong>0.37%</strong> of human essays, against
+            the average wrongly flags <strong>0.38%</strong> of human essays, against
             <strong>0.94%</strong> for the best single model and 6.00% for the tree alone. It
             gives up recall to do that — 66.7% against 70.8% — because a false accusation costs
             more than a missed flag.</p>

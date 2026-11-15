@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="styles.css?v=2026-11-15g" />
+<link rel="stylesheet" href="styles.css?v=2026-11-15i" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -91,6 +91,7 @@
         <li><a href="#training"><span class="rail-num">03</span> How training works</a></li>
         <li><a href="#results"><span class="rail-num">04</span> Held-out results</a></li>
         <li><a href="#limits"><span class="rail-num">05</span> Limits</a></li>
+        <li><a href="#references"><span class="rail-num">06</span> References</a></li>
       </ol>
     </nav>
 
@@ -494,8 +495,9 @@
 
       <div class="section-body">
         <ul class="limit-list">
-          <li><strong>English essays and competitive code.</strong> Other genres — lab reports,
-          legal text, enterprise Java — drift outside the measured range.</li>
+          <li><strong>English essays and competitive code.</strong> Non-English text is
+          refused, not scored, because the featurizer reads English words. Other genres —
+          lab reports, legal text, enterprise Java — drift outside the measured range.</li>
           <li><strong>Style is not authorship.</strong> A human writing in a formal, Latinate
           register can look machine-shaped, and an AI told to write plainly may not.</li>
           <li><strong>Paraphrasing can defeat it.</strong> Rewriting through a second model is
@@ -512,6 +514,87 @@
           Source of every number: <code>models/evaluation_report.json</code>, generated
           14 Nov 2026 22:17 UTC. Run record and rejected ideas:
           <code>README.md</code> §8–§10.
+        </p>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 06 · references ───────────────────────── -->
+    <section class="record-section" id="references" aria-labelledby="references-title">
+      <header class="section-head">
+        <span class="section-num" aria-hidden="true">06</span>
+        <div>
+          <h2 id="references-title">References</h2>
+          <p class="section-sub">Provenance, not row counts. §01 says how many rows the models saw;
+          this says where those rows and the method came from. One list counts rows, the
+          other credits sources — a source can sit in both.</p>
+        </div>
+      </header>
+
+      <div class="section-body">
+        <ol class="ref-list">
+          <li>
+            <span class="ref-num">01</span>
+            <div class="ref-body">
+              <p class="ref-cite">Georgiou, G. P. (2025). Differentiating between human-written and
+              AI-generated texts using automatically extracted linguistic features.
+              <em>Information</em>, 16(11), 979.</p>
+              <p class="ref-link"><a href="https://doi.org/10.3390/info16110979" rel="noopener">doi:10.3390/info16110979</a></p>
+            </div>
+          </li>
+          <li>
+            <span class="ref-num">02</span>
+            <div class="ref-body">
+              <p class="ref-cite">Kaggle LLM Detect AI Generated Text (DAIGT) corpus; PERSUADE human
+              essays; DAIGT v4 magic generations. Public research data, used for the
+              essay pipeline.</p>
+              <p class="ref-link"><a href="https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_essays.csv" rel="noopener">Kaggle mirror</a>
+              <span aria-hidden="true">·</span>
+              <a href="https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_v2_drcat_02.csv" rel="noopener">DAIGT v2</a>
+              <span aria-hidden="true">·</span>
+              <a href="https://huggingface.co/datasets/ramensoft/daigt_v4" rel="noopener">ramensoft/daigt_v4</a></p>
+            </div>
+          </li>
+          <li>
+            <span class="ref-num">03</span>
+            <div class="ref-body">
+              <p class="ref-cite">textsightai. <em>AI-text-detection benchmark 2026</em>. Hugging Face
+              dataset, used for the 696 modern-LLM essays.</p>
+              <p class="ref-link"><a href="https://huggingface.co/datasets/textsightai/ai-text-detection-benchmark-2026" rel="noopener">textsightai/ai-text-detection-benchmark-2026</a></p>
+            </div>
+          </li>
+          <li>
+            <span class="ref-num">04</span>
+            <div class="ref-body">
+              <p class="ref-cite">basakdemirok. <em>AIGCodeSet</em>: LLM vs human code classification,
+              Codeforces submissions from Gemini and GPT. Hugging Face dataset, used
+              for the code pipeline.</p>
+              <p class="ref-link"><a href="https://huggingface.co/datasets/basakdemirok/AIGCodeSet" rel="noopener">basakdemirok/AIGCodeSet</a></p>
+            </div>
+          </li>
+          <li>
+            <span class="ref-num">05</span>
+            <div class="ref-body">
+              <p class="ref-cite">Wikipedia: Signs of AI writing. WikiProject AI Cleanup, revision
+              1385702492, 15 November 2026. Source of the surface tells, not of any
+              training row.</p>
+              <p class="ref-link"><a href="https://en.wikipedia.org/w/index.php?oldid=1385702492" rel="noopener">revision 1385702492</a></p>
+            </div>
+          </li>
+          <li>
+            <span class="ref-num">06</span>
+            <div class="ref-body">
+              <p class="ref-cite">Pedregosa, F. et al. (2011). Scikit-learn: Machine learning in Python.
+              <em>JMLR</em>, 12, 2825–2830. The estimator implementations behind the five
+              models.</p>
+              <p class="ref-link"><a href="https://jmlr.org/papers/v12/pedregosa11a.html" rel="noopener">jmlr.org/papers/v12/pedregosa11a.html</a></p>
+            </div>
+          </li>
+        </ol>
+
+        <p class="source-line">
+          Refs 1, 5 and 6 are method and software sources — they supply no training data.
+          Refs 2–4 cover the five corpora in §01. Dataset ids and the DOI were resolved at
+          build time; the training CSVs are read locally and never fetched during a check.
         </p>
       </div>
     </section>
