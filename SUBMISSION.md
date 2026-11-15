@@ -2,6 +2,9 @@
 
 Everything a reviewer needs, on one page. The long build record — every measured
 number, every rejected idea — is in [`README.md`](README.md). This file is the map.
+The explanation a teacher or examiner needs — every website feature, the data
+provenance, the training steps, and 100 answered viva questions — is in
+[`docs/COMPLETE-GUIDE.md`](docs/COMPLETE-GUIDE.md).
 
 | | |
 |---|---|
@@ -77,7 +80,7 @@ VeriGuard-AI/
 │   ├── raw/               downloaded corpora (gitignored, not in the zip)
 │   └── processed/         normalised CSVs (gitignored, not in the zip)
 ├── tools/                 measurement, audit and packaging scripts
-├── docs/                  plain-language field guide
+├── docs/                  COMPLETE-GUIDE.md (viva), field guide, parity analysis
 ├── research/              humanizer benchmark + verification log
 └── colab/train_colab.ipynb  train on Colab when the local machine runs out of RAM
 ```
