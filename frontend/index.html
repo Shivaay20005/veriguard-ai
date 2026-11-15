@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="styles.css?v=2026-11-15f" />
+<link rel="stylesheet" href="styles.css?v=2026-11-15g" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -468,11 +468,20 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
             KNN k = 9. None of these is a library default.</p>
           </li>
 
-          <li class="pipe-card">
+          <li class="pipe-card pipe-card--wide">
             <p class="pipe-kicker">03 · Ensemble</p>
             <h4>Five models, one weighted score</h4>
-            <p class="pipe-copy">Each model reads the same numbers and returns its own probability.
-            The final score is their average, weighted by how well each did on held-out text.</p>
+            <p class="pipe-copy">One model can be confidently wrong. These five were built
+            differently, so they get different things wrong — and their average is calmer than
+            any single one of them.</p>
+            <ol class="pipe-flow">
+              <li><span aria-hidden="true">1</span>Each model reads the same numbers and gives
+              its own AI probability for the text.</li>
+              <li><span aria-hidden="true">2</span>Each vote is weighted by that model's held-out
+              F1 — the better it did on text it had never seen, the more it counts.</li>
+              <li><span aria-hidden="true">3</span>The weighted average becomes the score. Two
+              bounded corrections sit on top, and both are printed in every report.</li>
+            </ol>
             <ul class="pipe-models">
               <li class="pipe-models-head" aria-hidden="true">
                 <span>Model</span><span>Essay</span><span>Code</span><span>Weight</span>
@@ -508,11 +517,38 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
                 <span class="pipe-metric">0.78<small>weight</small></span>
               </li>
             </ul>
-            <p class="pipe-foot">Weight is the model's held-out F1, not a hand-picked number. Two
-            corrections sit on top of the average — a bounded discount for human habits and a floor
-            for formulaic structure — and both are printed in every report.</p>
+            <p class="pipe-foot">Checked on 3,200 held-out essays at the same 80% flag line:
+            the average wrongly flags <strong>0.37%</strong> of human essays, against
+            <strong>0.94%</strong> for the best single model and 6.00% for the tree alone. It
+            gives up recall to do that — 66.7% against 70.8% — because a false accusation costs
+            more than a missed flag.</p>
           </li>
         </ol>
+
+        <details class="pipe-gloss">
+          <summary>What these words mean</summary>
+          <dl class="pipe-terms">
+            <dt>TF&#8209;IDF</dt>
+            <dd>A word score. A word counts more when it is common in this text and rare across
+            the whole training set — “the” scores almost nothing, “moreover” scores high.</dd>
+            <dt>Epoch</dt>
+            <dd>One full pass over the training text. Thirty epochs means the model read the
+            same 16,000 documents thirty times.</dd>
+            <dt>Regularisation (C)</dt>
+            <dd>A brake on the model. Smaller C means a stronger brake: the model is forced to
+            stay simple instead of fitting every quirk of the training text.</dd>
+            <dt>Overfitting</dt>
+            <dd>When a model memorises the practice set: near-perfect on what it has seen,
+            worse on anything new. The gap between the two scores is the symptom.</dd>
+            <dt>F1</dt>
+            <dd>One number for precision and recall together. It is used as the vote weight
+            because a model that misses half the AI text should not count as much as one that
+            catches most of it.</dd>
+            <dt>Held&#8209;out</dt>
+            <dd>Text kept out of training entirely, used once at the end. Every accuracy number
+            on this page comes from held-out text, never from what the model studied.</dd>
+          </dl>
+        </details>
       </section>
     </div>
 
