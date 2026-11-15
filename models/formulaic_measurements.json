@@ -1,0 +1,194 @@
+{
+  "generated_at": "2026-11-15T01:08:41+00:00",
+  "split": {
+    "documents": 3200,
+    "human": 1600,
+    "ai": 1600
+  },
+  "policy": {
+    "min_words": 120,
+    "min_sentences": 8,
+    "numbered_min_lines": 10,
+    "numbered_min_ratio": 0.3,
+    "numbered_min_run": 0.6,
+    "starter_min_ratio": 0.3,
+    "headers_min_count": 2,
+    "floor_with_preamble": 0.8,
+    "floor_structural": 0.75,
+    "human_trigger_ceiling": 1.0,
+    "rule": "preamble in the opening window of a >=120-word document -> floor 0.80; two or more Part/Section headers -> floor 0.75; a consecutive numbered list AND repeated sentence starters -> floor 0.75. The floor only raises a score; model_percent is untouched."
+  },
+  "readings": [
+    {
+      "signal": "score",
+      "label": "gate score",
+      "auc": 0.5815,
+      "human_mean": 0.0047,
+      "ai_mean": 0.0193,
+      "human_nonzero": 13.5,
+      "ai_nonzero": 29.0,
+      "documents": 3200
+    },
+    {
+      "signal": "starters.ratio",
+      "label": "repeated-starter share",
+      "auc": 0.5637,
+      "human_mean": 0.0469,
+      "ai_mean": 0.0953,
+      "human_nonzero": 24.5,
+      "ai_nonzero": 34.0625,
+      "documents": 3200
+    },
+    {
+      "signal": "shape.short_sentence_ratio",
+      "label": "short-sentence share",
+      "auc": 0.4681,
+      "human_mean": 0.0544,
+      "ai_mean": 0.0492,
+      "human_nonzero": 50.4375,
+      "ai_nonzero": 42.625,
+      "documents": 3200
+    },
+    {
+      "signal": "shape.one_line_ratio",
+      "label": "one-line paragraph share",
+      "auc": 0.5273,
+      "human_mean": 0.0898,
+      "ai_mean": 0.1027,
+      "human_nonzero": 27.9375,
+      "ai_nonzero": 33.8125,
+      "documents": 3200
+    },
+    {
+      "signal": "preamble.count",
+      "label": "preamble hits",
+      "auc": 0.505,
+      "human_mean": 0.0,
+      "ai_mean": 0.01,
+      "human_nonzero": 0.0,
+      "ai_nonzero": 1.0,
+      "documents": 3200
+    },
+    {
+      "signal": "numbered.ratio",
+      "label": "enumerator line share",
+      "auc": 0.5034,
+      "human_mean": 0.0003,
+      "ai_mean": 0.0038,
+      "human_nonzero": 0.125,
+      "ai_nonzero": 0.8125,
+      "documents": 3200
+    },
+    {
+      "signal": "numbered.run_ratio",
+      "label": "consecutive-run share",
+      "auc": 0.5034,
+      "human_mean": 0.0013,
+      "ai_mean": 0.0078,
+      "human_nonzero": 0.125,
+      "ai_nonzero": 0.8125,
+      "documents": 3200
+    },
+    {
+      "signal": "headers.count",
+      "label": "Part/Section headers",
+      "auc": 0.5003,
+      "human_mean": 0.0,
+      "ai_mean": 0.0037,
+      "human_nonzero": 0.0,
+      "ai_nonzero": 0.0625,
+      "documents": 3200
+    }
+  ],
+  "reasons": {
+    "total": {
+      "chatbot_preamble": 15,
+      "numbered_list": 1,
+      "part_headers": 1,
+      "repeated_starters": 242
+    },
+    "human": {
+      "repeated_starters": 53
+    },
+    "ai": {
+      "chatbot_preamble": 15,
+      "numbered_list": 1,
+      "part_headers": 1,
+      "repeated_starters": 189
+    }
+  },
+  "effect": {
+    "gate": {
+      "human_documents": 0,
+      "ai_documents": 16,
+      "human_rate": 0.0,
+      "ai_rate": 1.0,
+      "ceiling": 1.0,
+      "within_ceiling": true
+    },
+    "moved": {
+      "human_documents": 0,
+      "ai_documents": 8,
+      "mean_lift_human": 0.0,
+      "mean_lift_ai": 0.0955
+    },
+    "max_floor": 0.8,
+    "thresholds": [
+      {
+        "threshold": 0.65,
+        "before": {
+          "flagged": 1251,
+          "false_positives": 25,
+          "true_positives": 1226,
+          "false_negatives": 374,
+          "true_negatives": 1575,
+          "fpr": 1.5625,
+          "recall": 76.625,
+          "precision": 98.0016
+        },
+        "after": {
+          "flagged": 1255,
+          "false_positives": 25,
+          "true_positives": 1230,
+          "false_negatives": 370,
+          "true_negatives": 1575,
+          "fpr": 1.5625,
+          "recall": 76.875,
+          "precision": 98.008
+        },
+        "delta_fpr": 0.0,
+        "delta_recall": 0.25,
+        "false_positives_added": 0,
+        "true_positives_added": 4
+      },
+      {
+        "threshold": 0.8,
+        "before": {
+          "flagged": 1073,
+          "false_positives": 6,
+          "true_positives": 1067,
+          "false_negatives": 533,
+          "true_negatives": 1594,
+          "fpr": 0.375,
+          "recall": 66.6875,
+          "precision": 99.4408
+        },
+        "after": {
+          "flagged": 1080,
+          "false_positives": 6,
+          "true_positives": 1074,
+          "false_negatives": 526,
+          "true_negatives": 1594,
+          "fpr": 0.375,
+          "recall": 67.125,
+          "precision": 99.4444
+        },
+        "delta_fpr": 0.0,
+        "delta_recall": 0.4375,
+        "false_positives_added": 0,
+        "true_positives_added": 7
+      }
+    ]
+  },
+  "verdict": "bounded: gate fires on 0.00% of human and 1.00% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +0.44 pts"
+}

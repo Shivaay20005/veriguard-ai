@@ -1,0 +1,5 @@
+# Deployment pins. The application ranges live in requirements.txt; this file
+# only narrows the one package whose serialization format the .pkl artifacts
+# depend on. scikit-learn must match the version that trained models/*.pkl.
+-r requirements.txt
+scikit-learn==1.9.1

@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build artefacts (regenerate with `python src/train.py`)
+models/*.pkl
+models/evaluation_report.json
+models/reports/
+
+# Downloaded corpora (regenerate with `python src/data_loader.py`)
+data/raw/
+data/processed/*.csv
+
+# A cloud deploy builds from the repo, so the runtime artifacts it needs must be
+# committable even though they are generated: the trained models (5 MB total)
+# and the provenance record. Training data stays ignored above.
+!models/*.pkl
+!models/*.json
+!data/processed/provenance.json
+
+# Logs and OS noise
+logs/
+tools/bin/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Colab hand-off archive (regenerate with `python -m tools.pack_for_colab`)
+dist/
+*.zip
+
+# Local deploy virtualenv and local QA artefacts
+.deploy-venv/
+qa/

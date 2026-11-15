@@ -1,0 +1,21 @@
+# Normalise text files so a clone on Windows, macOS or Linux behaves the same.
+* text=auto
+
+# Windows launchers keep CRLF; containers and shell scripts must stay LF.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+Dockerfile text eol=lf
+Dockerfile.vercel text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Trained artifacts and fonts must stay byte-identical.
+*.pkl binary
+*.woff2 binary
+*.woff binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.pdf binary

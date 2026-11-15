@@ -1,0 +1,1159 @@
+{
+  "app": "VeriGuard AI",
+  "version": "2.0.0",
+  "dataset_provenance": {
+    "built_at": "2026-11-14T19:50:24+00:00",
+    "per_class_cap": 8000,
+    "essay": {
+      "total_available": 53861,
+      "balanced_rows": 16000,
+      "human": 8000,
+      "ai": 8000,
+      "sources": [
+        {
+          "file": "train_essays.csv",
+          "rows_used": 1378,
+          "human": 1375,
+          "ai": 3
+        },
+        {
+          "file": "daigt_external.csv",
+          "rows_used": 44863,
+          "human": 27370,
+          "ai": 17493
+        },
+        {
+          "file": "daigt_v4_magic.csv",
+          "rows_used": 8306,
+          "human": 0,
+          "ai": 8306
+        },
+        {
+          "file": "modern_llm_2026.csv",
+          "rows_used": 696,
+          "human": 640,
+          "ai": 56
+        }
+      ]
+    },
+    "code": {
+      "total_available": 7224,
+      "balanced_rows": 7224,
+      "human": 4455,
+      "ai": 2769,
+      "sources": [
+        {
+          "file": "aig_codeset.csv",
+          "rows_used": 7224,
+          "human": 4455,
+          "ai": 2769
+        }
+      ]
+    },
+    "raw_sources": {
+      "train_essays.csv": "https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_essays.csv",
+      "daigt_external.csv": "https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_v2_drcat_02.csv",
+      "daigt_v4_magic.csv": "https://huggingface.co/datasets/ramensoft/daigt_v4/resolve/main/daigt_magic_generations.csv",
+      "aig_codeset.csv": "https://huggingface.co/datasets/basakdemirok/AIGCodeSet"
+    },
+    "note": "All rows are real public research data. No synthetic samples are generated."
+  },
+  "syllabus": {
+    "unit1": "Supervised binary classification: 0 = human, 1 = AI",
+    "unit2": "StandardScaler + chi2 SelectKBest over sparse TF-IDF (no projection)",
+    "unit3": "Gradient-descent loss curves, L1 vs L2 sweep, tree depth overfitting curve",
+    "unit4": "LogisticRegression, DecisionTree, MultinomialNB, GaussianNB, KNN"
+  },
+  "essay": {
+    "modality": "essay",
+    "rows": {
+      "train": 12800,
+      "test": 3200
+    },
+    "class_balance": {
+      "human": 8000,
+      "ai": 8000
+    },
+    "dense_features": [
+      "sentence_count",
+      "avg_sentence_length",
+      "burstiness_std",
+      "type_token_ratio",
+      "hapax_legomena_ratio",
+      "avg_word_length",
+      "punctuation_density",
+      "ai_buzzword_score",
+      "avg_syllables_per_word",
+      "polysyllable_ratio",
+      "flesch_reading_ease",
+      "function_word_ratio",
+      "pronoun_ratio",
+      "auxiliary_ratio",
+      "coord_conjunction_ratio",
+      "preposition_ratio"
+    ],
+    "selected_terms": [
+      {
+        "term": "additionally",
+        "chi2": 73.963
+      },
+      {
+        "term": "then",
+        "chi2": 65.28
+      },
+      {
+        "term": "potential",
+        "chi2": 62.874
+      },
+      {
+        "term": "success",
+        "chi2": 60.518
+      },
+      {
+        "term": "because",
+        "chi2": 60.408
+      },
+      {
+        "term": "benefits",
+        "chi2": 55.556
+      },
+      {
+        "term": "dont",
+        "chi2": 55.398
+      },
+      {
+        "term": "provide",
+        "chi2": 54.764
+      }
+    ],
+    "tfidf_features": 400,
+    "models": [
+      {
+        "key": "logreg",
+        "name": "Logistic Regression (L2)",
+        "short": "LogReg",
+        "unit": "Unit 4.1 \u2014 Regularized Linear Model",
+        "view": "hybrid",
+        "representation": "TF-IDF + scaled stylometry",
+        "train_seconds": 0.57,
+        "predict_seconds": 0.106,
+        "accuracy": 0.913125,
+        "precision": 0.943029490616622,
+        "recall": 0.879375,
+        "f1": 0.9100905562742562,
+        "roc_auc": 0.964862890625,
+        "confusion_matrix": [
+          [
+            1515,
+            85
+          ],
+          [
+            193,
+            1407
+          ]
+        ],
+        "log_loss": 0.2501732110977173,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.943029490616622,
+            "recall": 0.879375,
+            "f1": 0.9100905562742562,
+            "flagged_rate": 0.46625,
+            "human_false_positive_rate": 0.053125
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.9728915662650602,
+            "recall": 0.8075,
+            "f1": 0.8825136612021858,
+            "flagged_rate": 0.415,
+            "human_false_positive_rate": 0.0225
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.986922406277245,
+            "recall": 0.7075,
+            "f1": 0.8241718238077903,
+            "flagged_rate": 0.3584375,
+            "human_false_positive_rate": 0.009375
+          }
+        ]
+      },
+      {
+        "key": "tree",
+        "name": "Decision Tree",
+        "short": "Tree",
+        "unit": "Unit 4.2 \u2014 Recursive Partitioning",
+        "view": "hybrid",
+        "representation": "TF-IDF + scaled stylometry",
+        "train_seconds": 3.93,
+        "predict_seconds": 0.101,
+        "accuracy": 0.8640625,
+        "precision": 0.8901540522438044,
+        "recall": 0.830625,
+        "f1": 0.8593598448108632,
+        "roc_auc": 0.8975400390625,
+        "confusion_matrix": [
+          [
+            1436,
+            164
+          ],
+          [
+            271,
+            1329
+          ]
+        ],
+        "log_loss": 0.6950645115173403,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.8776837996096292,
+            "recall": 0.843125,
+            "f1": 0.8600573796620975,
+            "flagged_rate": 0.4803125,
+            "human_false_positive_rate": 0.1175
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.9103013314646111,
+            "recall": 0.811875,
+            "f1": 0.8582755203171457,
+            "flagged_rate": 0.4459375,
+            "human_false_positive_rate": 0.08
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.9286245353159851,
+            "recall": 0.780625,
+            "f1": 0.8482173174872666,
+            "flagged_rate": 0.4203125,
+            "human_false_positive_rate": 0.06
+          }
+        ]
+      },
+      {
+        "key": "nb",
+        "name": "Naive Bayes (Multinomial)",
+        "short": "NB",
+        "unit": "Unit 4.3 \u2014 Probabilistic Classifier",
+        "view": "tfidf",
+        "representation": "chi2-selected TF-IDF",
+        "train_seconds": 0.02,
+        "predict_seconds": 0.092,
+        "accuracy": 0.8828125,
+        "precision": 0.9553903345724907,
+        "recall": 0.803125,
+        "f1": 0.8726655348047538,
+        "roc_auc": 0.9598125000000001,
+        "confusion_matrix": [
+          [
+            1540,
+            60
+          ],
+          [
+            315,
+            1285
+          ]
+        ],
+        "log_loss": 0.2890449917763911,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.9553903345724907,
+            "recall": 0.803125,
+            "f1": 0.8726655348047538,
+            "flagged_rate": 0.4203125,
+            "human_false_positive_rate": 0.0375
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.9809523809523809,
+            "recall": 0.708125,
+            "f1": 0.8225045372050817,
+            "flagged_rate": 0.3609375,
+            "human_false_positive_rate": 0.01375
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.9926624737945493,
+            "recall": 0.591875,
+            "f1": 0.7415818324197337,
+            "flagged_rate": 0.298125,
+            "human_false_positive_rate": 0.004375
+          }
+        ]
+      },
+      {
+        "key": "gnb",
+        "name": "Naive Bayes (Gaussian)",
+        "short": "GNB",
+        "unit": "Unit 4.4 \u2014 Gaussian Variant",
+        "view": "dense",
+        "representation": "scaled stylometry",
+        "train_seconds": 0.01,
+        "predict_seconds": 0.097,
+        "accuracy": 0.7865625,
+        "precision": 0.8138261464750172,
+        "recall": 0.743125,
+        "f1": 0.7768703038222803,
+        "roc_auc": 0.8706220703125,
+        "confusion_matrix": [
+          [
+            1328,
+            272
+          ],
+          [
+            411,
+            1189
+          ]
+        ],
+        "log_loss": 0.7878900766372681,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.8138261464750172,
+            "recall": 0.743125,
+            "f1": 0.7768703038222803,
+            "flagged_rate": 0.4565625,
+            "human_false_positive_rate": 0.17
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.8296460176991151,
+            "recall": 0.703125,
+            "f1": 0.7611637347767253,
+            "flagged_rate": 0.42375,
+            "human_false_positive_rate": 0.144375
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.8484848484848485,
+            "recall": 0.665,
+            "f1": 0.7456201822004205,
+            "flagged_rate": 0.391875,
+            "human_false_positive_rate": 0.11875
+          }
+        ]
+      },
+      {
+        "key": "knn",
+        "name": "K-Nearest Neighbors",
+        "short": "KNN",
+        "unit": "Unit 4.5 \u2014 Instance-Based Learner",
+        "view": "hybrid",
+        "representation": "TF-IDF + scaled stylometry",
+        "train_seconds": 0.01,
+        "predict_seconds": 14.218,
+        "accuracy": 0.8728125,
+        "precision": 0.8901242642249837,
+        "recall": 0.850625,
+        "f1": 0.869926494087568,
+        "roc_auc": 0.9372554687499999,
+        "confusion_matrix": [
+          [
+            1432,
+            168
+          ],
+          [
+            239,
+            1361
+          ]
+        ],
+        "log_loss": 0.4374753622507183,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.8901242642249837,
+            "recall": 0.850625,
+            "f1": 0.869926494087568,
+            "flagged_rate": 0.4778125,
+            "human_false_positive_rate": 0.105
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.9292929292929293,
+            "recall": 0.805,
+            "f1": 0.8626925653047556,
+            "flagged_rate": 0.433125,
+            "human_false_positive_rate": 0.06125
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.9628691983122363,
+            "recall": 0.713125,
+            "f1": 0.8193895870736086,
+            "flagged_rate": 0.3703125,
+            "human_false_positive_rate": 0.0275
+          }
+        ]
+      }
+    ],
+    "best_model": "logreg",
+    "decision_policy": {
+      "human_max": 0.65,
+      "ai_min": 0.8,
+      "rationale": "precision-favouring bands: a false accusation costs more than a missed flag",
+      "ensemble_operating_points": [
+        {
+          "threshold": 0.5,
+          "precision": 0.9427191166321601,
+          "recall": 0.85375,
+          "f1": 0.8960314857330273,
+          "flagged_rate": 0.4528125,
+          "human_false_positive_rate": 0.051875
+        },
+        {
+          "threshold": 0.65,
+          "precision": 0.9773260359655981,
+          "recall": 0.78125,
+          "f1": 0.868357068426537,
+          "flagged_rate": 0.3996875,
+          "human_false_positive_rate": 0.018125
+        },
+        {
+          "threshold": 0.8,
+          "precision": 0.994408201304753,
+          "recall": 0.666875,
+          "f1": 0.7983539094650206,
+          "flagged_rate": 0.3353125,
+          "human_false_positive_rate": 0.00375
+        }
+      ]
+    },
+    "unit3": {
+      "gradient_descent": {
+        "epochs": 30,
+        "batch_size": 256,
+        "learning_rate": 0.05,
+        "train_loss": [
+          0.38446,
+          0.36076,
+          0.32541,
+          0.32305,
+          0.3316,
+          0.29348,
+          0.27484,
+          0.30709,
+          0.28033,
+          0.29415,
+          0.32987,
+          0.26967,
+          0.26425,
+          0.26861,
+          0.25894,
+          0.26706,
+          0.25761,
+          0.29171,
+          0.25352,
+          0.28548,
+          0.25602,
+          0.24807,
+          0.27903,
+          0.24942,
+          0.27804,
+          0.26678,
+          0.2736,
+          0.24329,
+          0.28327,
+          0.25748
+        ],
+        "val_loss": [
+          0.36791,
+          0.35578,
+          0.31458,
+          0.30836,
+          0.31649,
+          0.29256,
+          0.27077,
+          0.29961,
+          0.27109,
+          0.29719,
+          0.33931,
+          0.26285,
+          0.2557,
+          0.26452,
+          0.25231,
+          0.25575,
+          0.25315,
+          0.28706,
+          0.25074,
+          0.27448,
+          0.25374,
+          0.24705,
+          0.28029,
+          0.2486,
+          0.2747,
+          0.25944,
+          0.26153,
+          0.24362,
+          0.27543,
+          0.2494
+        ],
+        "final_val_accuracy": 0.9165625
+      },
+      "regularization_sweep": [
+        {
+          "C": 0.01,
+          "l1_train": 0.833515625,
+          "l1_test": 0.8403125,
+          "l2_train": 0.843984375,
+          "l2_test": 0.8471875,
+          "l1_nonzero": 13,
+          "l2_nonzero": 416,
+          "train_accuracy": 0.843984375,
+          "test_accuracy": 0.8471875
+        },
+        {
+          "C": 0.1,
+          "l1_train": 0.86171875,
+          "l1_test": 0.8590625,
+          "l2_train": 0.876328125,
+          "l2_test": 0.8775,
+          "l1_nonzero": 31,
+          "l2_nonzero": 416,
+          "train_accuracy": 0.876328125,
+          "test_accuracy": 0.8775
+        },
+        {
+          "C": 1.0,
+          "l1_train": 0.93171875,
+          "l1_test": 0.93125,
+          "l2_train": 0.920234375,
+          "l2_test": 0.921875,
+          "l1_nonzero": 212,
+          "l2_nonzero": 416,
+          "train_accuracy": 0.920234375,
+          "test_accuracy": 0.921875
+        },
+        {
+          "C": 10.0,
+          "l1_train": 0.939765625,
+          "l1_test": 0.9321875,
+          "l2_train": 0.934921875,
+          "l2_test": 0.93375,
+          "l1_nonzero": 347,
+          "l2_nonzero": 416,
+          "train_accuracy": 0.934921875,
+          "test_accuracy": 0.93375
+        },
+        {
+          "C": 100.0,
+          "l1_train": 0.940703125,
+          "l1_test": 0.929375,
+          "l2_train": 0.939609375,
+          "l2_test": 0.9290625,
+          "l1_nonzero": 403,
+          "l2_nonzero": 416,
+          "train_accuracy": 0.939609375,
+          "test_accuracy": 0.9290625
+        }
+      ],
+      "overfitting_curve": [
+        {
+          "max_depth": 2,
+          "train_accuracy": 0.773359375,
+          "test_accuracy": 0.775
+        },
+        {
+          "max_depth": 4,
+          "train_accuracy": 0.833203125,
+          "test_accuracy": 0.8346875
+        },
+        {
+          "max_depth": 6,
+          "train_accuracy": 0.85671875,
+          "test_accuracy": 0.8465625
+        },
+        {
+          "max_depth": 8,
+          "train_accuracy": 0.8890625,
+          "test_accuracy": 0.856875
+        },
+        {
+          "max_depth": 12,
+          "train_accuracy": 0.939140625,
+          "test_accuracy": 0.8690625
+        },
+        {
+          "max_depth": 20,
+          "train_accuracy": 0.977890625,
+          "test_accuracy": 0.861875
+        },
+        {
+          "max_depth": "unbounded",
+          "train_accuracy": 1.0,
+          "test_accuracy": 0.84375
+        }
+      ]
+    },
+    "class_feature_means": {
+      "human": {
+        "sentence_count": 19.174842834472656,
+        "avg_sentence_length": 27.521629333496094,
+        "burstiness_std": 11.509743690490723,
+        "type_token_ratio": 0.44669997692108154,
+        "hapax_legomena_ratio": 0.27810123562812805,
+        "avg_word_length": 4.44645881652832,
+        "punctuation_density": 0.01977056823670864,
+        "ai_buzzword_score": 0.056366585195064545,
+        "avg_syllables_per_word": 1.4515527486801147,
+        "polysyllable_ratio": 0.10821069777011871,
+        "flesch_reading_ease": 61.11692428588867,
+        "function_word_ratio": 0.5324339866638184,
+        "pronoun_ratio": 0.09574506431818008,
+        "auxiliary_ratio": 0.0960828885436058,
+        "coord_conjunction_ratio": 0.03597987815737724,
+        "preposition_ratio": 0.1278132200241089
+      },
+      "ai": {
+        "sentence_count": 16.82843780517578,
+        "avg_sentence_length": 21.163890838623047,
+        "burstiness_std": 7.753265380859375,
+        "type_token_ratio": 0.4735499620437622,
+        "hapax_legomena_ratio": 0.30397284030914307,
+        "avg_word_length": 4.904747486114502,
+        "punctuation_density": 0.022387972101569176,
+        "ai_buzzword_score": 0.2656485438346863,
+        "avg_syllables_per_word": 1.6194660663604736,
+        "polysyllable_ratio": 0.16671353578567505,
+        "flesch_reading_ease": 49.25941848754883,
+        "function_word_ratio": 0.4860587418079376,
+        "pronoun_ratio": 0.08184612542390823,
+        "auxiliary_ratio": 0.08179313689470291,
+        "coord_conjunction_ratio": 0.04220263659954071,
+        "preposition_ratio": 0.13356265425682068
+      }
+    },
+    "trained_at": "2026-11-14T22:16:28+00:00"
+  },
+  "code": {
+    "modality": "code",
+    "rows": {
+      "train": 5779,
+      "test": 1445
+    },
+    "class_balance": {
+      "human": 4455,
+      "ai": 2769
+    },
+    "dense_features": [
+      "comment_to_code_ratio",
+      "avg_line_length",
+      "blank_line_ratio",
+      "indentation_consistency"
+    ],
+    "selected_terms": [
+      {
+        "term": "the",
+        "chi2": 69.984
+      },
+      {
+        "term": "of",
+        "chi2": 35.938
+      },
+      {
+        "term": " the",
+        "chi2": 33.816
+      },
+      {
+        "term": " the ",
+        "chi2": 33.686
+      },
+      {
+        "term": "the ",
+        "chi2": 33.686
+      },
+      {
+        "term": "the",
+        "chi2": 32.079
+      },
+      {
+        "term": " th",
+        "chi2": 31.686
+      },
+      {
+        "term": "he ",
+        "chi2": 31.233
+      }
+    ],
+    "tfidf_features": 1200,
+    "models": [
+      {
+        "key": "logreg",
+        "name": "Logistic Regression (L2)",
+        "short": "LogReg",
+        "unit": "Unit 4.1 \u2014 Regularized Linear Model",
+        "view": "hybrid",
+        "representation": "TF-IDF + scaled stylometry",
+        "train_seconds": 0.35,
+        "predict_seconds": 0.125,
+        "accuracy": 0.7155709342560553,
+        "precision": 0.6151368760064412,
+        "recall": 0.6895306859205776,
+        "f1": 0.6502127659574468,
+        "roc_auc": 0.7755574193600667,
+        "confusion_matrix": [
+          [
+            652,
+            239
+          ],
+          [
+            172,
+            382
+          ]
+        ],
+        "log_loss": 0.5658228397369385,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.6151368760064412,
+            "recall": 0.6895306859205776,
+            "f1": 0.6502127659574468,
+            "flagged_rate": 0.429757785467128,
+            "human_false_positive_rate": 0.26823793490460157
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.8102189781021898,
+            "recall": 0.4007220216606498,
+            "f1": 0.5362318840579711,
+            "flagged_rate": 0.18961937716262975,
+            "human_false_positive_rate": 0.058361391694725026
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.9716981132075472,
+            "recall": 0.18592057761732853,
+            "f1": 0.31212121212121213,
+            "flagged_rate": 0.07335640138408304,
+            "human_false_positive_rate": 0.003367003367003367
+          }
+        ]
+      },
+      {
+        "key": "tree",
+        "name": "Decision Tree",
+        "short": "Tree",
+        "unit": "Unit 4.2 \u2014 Recursive Partitioning",
+        "view": "hybrid",
+        "representation": "TF-IDF + scaled stylometry",
+        "train_seconds": 2.11,
+        "predict_seconds": 0.095,
+        "accuracy": 0.6512110726643598,
+        "precision": 0.5461254612546126,
+        "recall": 0.5342960288808665,
+        "f1": 0.5401459854014599,
+        "roc_auc": 0.6779203993403754,
+        "confusion_matrix": [
+          [
+            645,
+            246
+          ],
+          [
+            258,
+            296
+          ]
+        ],
+        "log_loss": 1.2278555591784188,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.5461254612546126,
+            "recall": 0.5342960288808665,
+            "f1": 0.5401459854014599,
+            "flagged_rate": 0.3750865051903114,
+            "human_false_positive_rate": 0.2760942760942761
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.5860566448801743,
+            "recall": 0.4855595667870036,
+            "f1": 0.5310957551826259,
+            "flagged_rate": 0.3176470588235294,
+            "human_false_positive_rate": 0.2132435465768799
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.6594427244582043,
+            "recall": 0.3844765342960289,
+            "f1": 0.48574686431014824,
+            "flagged_rate": 0.2235294117647059,
+            "human_false_positive_rate": 0.12345679012345678
+          }
+        ]
+      },
+      {
+        "key": "nb",
+        "name": "Naive Bayes (Multinomial)",
+        "short": "NB",
+        "unit": "Unit 4.3 \u2014 Probabilistic Classifier",
+        "view": "tfidf",
+        "representation": "chi2-selected TF-IDF",
+        "train_seconds": 0.01,
+        "predict_seconds": 0.112,
+        "accuracy": 0.714878892733564,
+        "precision": 0.7052023121387283,
+        "recall": 0.4404332129963899,
+        "f1": 0.5422222222222223,
+        "roc_auc": 0.7661289995826699,
+        "confusion_matrix": [
+          [
+            789,
+            102
+          ],
+          [
+            310,
+            244
+          ]
+        ],
+        "log_loss": 0.5657116863244268,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.7052023121387283,
+            "recall": 0.4404332129963899,
+            "f1": 0.5422222222222223,
+            "flagged_rate": 0.23944636678200693,
+            "human_false_positive_rate": 0.11447811447811448
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.8162393162393162,
+            "recall": 0.3447653429602888,
+            "f1": 0.4847715736040609,
+            "flagged_rate": 0.1619377162629758,
+            "human_false_positive_rate": 0.04826038159371493
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.93125,
+            "recall": 0.26895306859205775,
+            "f1": 0.4173669467787115,
+            "flagged_rate": 0.11072664359861592,
+            "human_false_positive_rate": 0.012345679012345678
+          }
+        ]
+      },
+      {
+        "key": "gnb",
+        "name": "Naive Bayes (Gaussian)",
+        "short": "GNB",
+        "unit": "Unit 4.4 \u2014 Gaussian Variant",
+        "view": "dense",
+        "representation": "scaled stylometry",
+        "train_seconds": 0.0,
+        "predict_seconds": 0.109,
+        "accuracy": 0.639446366782007,
+        "precision": 0.5714285714285714,
+        "recall": 0.23826714801444043,
+        "f1": 0.3363057324840764,
+        "roc_auc": 0.5830142581045108,
+        "confusion_matrix": [
+          [
+            792,
+            99
+          ],
+          [
+            422,
+            132
+          ]
+        ],
+        "log_loss": 0.7194044589996338,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.5714285714285714,
+            "recall": 0.23826714801444043,
+            "f1": 0.3363057324840764,
+            "flagged_rate": 0.15986159169550174,
+            "human_false_positive_rate": 0.1111111111111111
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.7777777777777778,
+            "recall": 0.11371841155234658,
+            "f1": 0.1984251968503937,
+            "flagged_rate": 0.056055363321799306,
+            "human_false_positive_rate": 0.020202020202020204
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.8245614035087719,
+            "recall": 0.08483754512635379,
+            "f1": 0.15384615384615385,
+            "flagged_rate": 0.03944636678200692,
+            "human_false_positive_rate": 0.01122334455667789
+          }
+        ]
+      },
+      {
+        "key": "knn",
+        "name": "K-Nearest Neighbors",
+        "short": "KNN",
+        "unit": "Unit 4.5 \u2014 Instance-Based Learner",
+        "view": "hybrid",
+        "representation": "TF-IDF + scaled stylometry",
+        "train_seconds": 0.01,
+        "predict_seconds": 2.753,
+        "accuracy": 0.6062283737024221,
+        "precision": 0.48709122203098104,
+        "recall": 0.5108303249097473,
+        "f1": 0.4986784140969163,
+        "roc_auc": 0.5966028111034128,
+        "confusion_matrix": [
+          [
+            593,
+            298
+          ],
+          [
+            271,
+            283
+          ]
+        ],
+        "log_loss": 0.937825090919753,
+        "operating_points": [
+          {
+            "threshold": 0.5,
+            "precision": 0.48709122203098104,
+            "recall": 0.5108303249097473,
+            "f1": 0.4986784140969163,
+            "flagged_rate": 0.40207612456747405,
+            "human_false_positive_rate": 0.3344556677890011
+          },
+          {
+            "threshold": 0.65,
+            "precision": 0.5555555555555556,
+            "recall": 0.36101083032490977,
+            "f1": 0.437636761487965,
+            "flagged_rate": 0.2491349480968858,
+            "human_false_positive_rate": 0.17957351290684623
+          },
+          {
+            "threshold": 0.8,
+            "precision": 0.645,
+            "recall": 0.2328519855595668,
+            "f1": 0.3421750663129973,
+            "flagged_rate": 0.1384083044982699,
+            "human_false_positive_rate": 0.07968574635241302
+          }
+        ]
+      }
+    ],
+    "best_model": "logreg",
+    "decision_policy": {
+      "human_max": 0.65,
+      "ai_min": 0.8,
+      "rationale": "precision-favouring bands: a false accusation costs more than a missed flag",
+      "ensemble_operating_points": [
+        {
+          "threshold": 0.5,
+          "precision": 0.625,
+          "recall": 0.5595667870036101,
+          "f1": 0.5904761904761905,
+          "flagged_rate": 0.34325259515570933,
+          "human_false_positive_rate": 0.20875420875420875
+        },
+        {
+          "threshold": 0.65,
+          "precision": 0.8535353535353535,
+          "recall": 0.30505415162454874,
+          "f1": 0.449468085106383,
+          "flagged_rate": 0.1370242214532872,
+          "human_false_positive_rate": 0.03254769921436588
+        },
+        {
+          "threshold": 0.8,
+          "precision": 0.9772727272727273,
+          "recall": 0.1552346570397112,
+          "f1": 0.26791277258566976,
+          "flagged_rate": 0.06089965397923876,
+          "human_false_positive_rate": 0.002244668911335578
+        }
+      ]
+    },
+    "unit3": {
+      "gradient_descent": {
+        "epochs": 30,
+        "batch_size": 256,
+        "learning_rate": 0.05,
+        "train_loss": [
+          0.60456,
+          0.56444,
+          0.56786,
+          0.5435,
+          0.53655,
+          0.53124,
+          0.5251,
+          0.52847,
+          0.52289,
+          0.51821,
+          0.51966,
+          0.51824,
+          0.52403,
+          0.51092,
+          0.51565,
+          0.50925,
+          0.50899,
+          0.5081,
+          0.50973,
+          0.51942,
+          0.50617,
+          0.50418,
+          0.51667,
+          0.50411,
+          0.50947,
+          0.50256,
+          0.5202,
+          0.50107,
+          0.49823,
+          0.50156
+        ],
+        "val_loss": [
+          0.59556,
+          0.5571,
+          0.58734,
+          0.54845,
+          0.54601,
+          0.54572,
+          0.53786,
+          0.55533,
+          0.55481,
+          0.54783,
+          0.54181,
+          0.53641,
+          0.55248,
+          0.548,
+          0.53983,
+          0.53957,
+          0.53779,
+          0.53326,
+          0.53453,
+          0.56221,
+          0.53779,
+          0.54727,
+          0.55877,
+          0.54623,
+          0.54984,
+          0.53904,
+          0.56297,
+          0.54109,
+          0.53778,
+          0.5316
+        ],
+        "final_val_accuracy": 0.7418685121107267
+      },
+      "regularization_sweep": [
+        {
+          "C": 0.01,
+          "l1_train": 0.6215608236719156,
+          "l1_test": 0.6387543252595156,
+          "l2_train": 0.6463055892022841,
+          "l2_test": 0.6581314878892733,
+          "l1_nonzero": 2,
+          "l2_nonzero": 1204,
+          "train_accuracy": 0.6463055892022841,
+          "test_accuracy": 0.6581314878892733
+        },
+        {
+          "C": 0.1,
+          "l1_train": 0.6506315971621388,
+          "l1_test": 0.655363321799308,
+          "l2_train": 0.7250389340716387,
+          "l2_test": 0.7245674740484429,
+          "l1_nonzero": 9,
+          "l2_nonzero": 1204,
+          "train_accuracy": 0.7250389340716387,
+          "test_accuracy": 0.7245674740484429
+        },
+        {
+          "C": 1.0,
+          "l1_train": 0.7558401107458038,
+          "l1_test": 0.728719723183391,
+          "l2_train": 0.7599930783872643,
+          "l2_test": 0.7356401384083044,
+          "l1_nonzero": 181,
+          "l2_nonzero": 1204,
+          "train_accuracy": 0.7599930783872643,
+          "test_accuracy": 0.7356401384083044
+        },
+        {
+          "C": 10.0,
+          "l1_train": 0.7949472227028898,
+          "l1_test": 0.7044982698961938,
+          "l2_train": 0.7836996020072677,
+          "l2_test": 0.7204152249134949,
+          "l1_nonzero": 622,
+          "l2_nonzero": 1204,
+          "train_accuracy": 0.7836996020072677,
+          "test_accuracy": 0.7204152249134949
+        },
+        {
+          "C": 100.0,
+          "l1_train": 0.8067139643536944,
+          "l1_test": 0.6892733564013841,
+          "l2_train": 0.7991001903443502,
+          "l2_test": 0.7044982698961938,
+          "l1_nonzero": 1017,
+          "l2_nonzero": 1204,
+          "train_accuracy": 0.7991001903443502,
+          "test_accuracy": 0.7044982698961938
+        }
+      ],
+      "overfitting_curve": [
+        {
+          "max_depth": 2,
+          "train_accuracy": 0.6534002422564458,
+          "test_accuracy": 0.6519031141868512
+        },
+        {
+          "max_depth": 4,
+          "train_accuracy": 0.6925073542135317,
+          "test_accuracy": 0.6996539792387543
+        },
+        {
+          "max_depth": 6,
+          "train_accuracy": 0.7238276518428793,
+          "test_accuracy": 0.6892733564013841
+        },
+        {
+          "max_depth": 8,
+          "train_accuracy": 0.7527253850147084,
+          "test_accuracy": 0.6858131487889273
+        },
+        {
+          "max_depth": 12,
+          "train_accuracy": 0.8124242948607026,
+          "test_accuracy": 0.6747404844290658
+        },
+        {
+          "max_depth": 20,
+          "train_accuracy": 0.902232220107285,
+          "test_accuracy": 0.6505190311418685
+        },
+        {
+          "max_depth": "unbounded",
+          "train_accuracy": 0.9994808790448174,
+          "test_accuracy": 0.6089965397923875
+        }
+      ]
+    },
+    "class_feature_means": {
+      "human": {
+        "comment_to_code_ratio": 0.038363873958587646,
+        "avg_line_length": 21.493505477905273,
+        "blank_line_ratio": 0.10009099543094635,
+        "indentation_consistency": 0.989581286907196
+      },
+      "ai": {
+        "comment_to_code_ratio": 0.05908581241965294,
+        "avg_line_length": 23.44234275817871,
+        "blank_line_ratio": 0.1092575192451477,
+        "indentation_consistency": 0.9905044436454773
+      }
+    },
+    "trained_at": "2026-11-14T22:17:46+00:00"
+  },
+  "training_seconds": 405.6,
+  "generated_at": "2026-11-14T22:17:47+00:00"
+}

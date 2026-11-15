@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#F3EFE5" id="meta-theme-color" />
+<meta name="description" content="VeriGuard AI checks whether an essay or a piece of code was written by AI. Plain score, sentence highlights, and an honest note on what the score can't prove." />
+<title>VeriGuard AI — Is this text written by AI?</title>
+<script>
+  /* Apply the saved theme before first paint. No flash of the wrong palette. */
+  (function () {
+    try {
+      var themes = ["paper", "studio", "night", "bloom"];
+      var saved = localStorage.getItem("veriguard-theme");
+      var theme = themes.indexOf(saved) >= 0
+        ? saved
+        : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "paper");
+      document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) { /* storage blocked: the default in the tag is fine */ }
+  })();
+</script>
+<link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="styles.css?v=2026-11-15e" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
+</head>
+<body>
+
+<a class="skip-link" href="#intake">Skip to the checker</a>
+<div class="grain" aria-hidden="true"></div>
+<span class="spine" aria-hidden="true">VeriGuard · AI writing check · v2.0</span>
+
+<header class="masthead">
+  <div class="topbar">
+    <a class="brand" href="#intake" aria-label="VeriGuard AI — go to the checker">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="26" height="26" fill="none">
+          <path d="M7 6.5 20 33 33 6.5" stroke="currentColor" stroke-width="3.4" />
+        </svg>
+      </span>
+      <span class="brand-word">VeriGuard <em>AI</em></span>
+    </a>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="status-pill" data-state="checking">
+        <span class="dot" aria-hidden="true"></span>
+        <span class="status-label">Connecting…</span>
+      </div>
+
+      <div class="theme-switch" role="radiogroup" aria-label="Colour theme">
+        <span class="theme-switch-label">Theme</span>
+        <button class="theme-btn" data-theme-choice="paper" role="radio" aria-checked="true" title="Paper — warm editorial">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Paper</span>
+        </button>
+        <button class="theme-btn" data-theme-choice="studio" role="radio" aria-checked="false" title="Studio — clean and modern">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Studio</span>
+        </button>
+        <button class="theme-btn" data-theme-choice="night" role="radio" aria-checked="false" title="Night — dark and low-glare">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Night</span>
+        </button>
+        <button class="theme-btn" data-theme-choice="bloom" role="radio" aria-checked="false" title="Bloom — soft rose">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Bloom</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <p class="eyebrow">AI writing check</p>
+    <h1>Is this text<br /><em>written by AI?</em></h1>
+    <p class="lede">
+      Paste an essay, a paragraph, or some code. You get a plain score, the sentences
+      that stood out, and an honest note on what the score can — and cannot — prove.
+    </p>
+    <p class="hero-note">Private by default — checked on our server, never sent to another AI company.</p>
+  </div>
+</header>
+
+<main class="layout" id="main">
+
+  <!-- ───────────────────────────── 01 · check a text ───────────────────────────── -->
+  <section class="panel intake" id="intake" aria-labelledby="intake-title">
+    <header class="panel-head">
+      <div class="head-row">
+        <h2 id="intake-title">Paste your text</h2>
+        <div class="mode-switch" role="radiogroup" aria-label="What kind of text is this?">
+          <button class="mode-btn is-active" data-mode="auto" role="radio" aria-checked="true" title="Detect the text type automatically">Auto</button>
+          <button class="mode-btn" data-mode="essay" role="radio" aria-checked="false" title="Essay, article, or prose">Essay</button>
+          <button class="mode-btn" data-mode="code" role="radio" aria-checked="false" title="Source code">Code</button>
+        </div>
+      </div>
+      <p class="panel-sub">An essay, a paragraph, or a code file. Choose Auto if you're not sure.</p>
+    </header>
+
+    <div class="editor-shell">
+      <div class="crop-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+             stroke-width="1.5" aria-hidden="true">
+          <path d="M12 16V4m0 0 4 4m-4-4L8 8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round"/>
+        </svg>
+        <span><strong>Drop a file</strong> or click to browse</span>
+        <span class="dropzone-ext">.txt .md .pdf .docx .py .java .cpp .js</span>
+        <input type="file" id="file-input" hidden
+               accept=".txt,.md,.pdf,.docx,.py,.java,.cpp,.c,.js,.ts,.csv,.json" />
+      </div>
+
+      <div class="editor-wrap">
+        <div class="editor-gutter" id="gutter" aria-hidden="true">1</div>
+        <textarea id="editor" spellcheck="false" autocomplete="off" autocorrect="off"
+          aria-label="Text to check"
+          placeholder="Paste the text here.
+
+Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” below."></textarea>
+        <div class="scan-sweep" id="scan-sweep" aria-hidden="true">
+          <div class="laser-beam"></div>
+          <div class="scan-sweep-grid"></div>
+        </div>
+      </div>
+
+      <div class="editor-meta">
+        <span id="meta-chars">0 chars</span>
+        <span id="meta-words">0 words</span>
+        <span id="meta-lines">0 lines</span>
+        <span id="meta-route" class="route-chip" hidden></span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="scan-btn">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+             stroke-width="1.9" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5"/><path d="m19.5 19.5-4.4-4.4" stroke-linecap="round"/>
+        </svg>
+        <span>Check for AI</span>
+      </button>
+      <button class="btn" id="sample-btn">Load an example</button>
+      <button class="btn btn-quiet" id="clear-btn">Clear</button>
+    </div>
+
+    <div class="telemetry" id="telemetry" aria-live="polite"></div>
+  </section>
+
+  <!-- ───────────────────────────── 02 · result ───────────────────────────── -->
+  <section class="panel verdict" aria-labelledby="verdict-title">
+    <header class="panel-head">
+      <div class="head-row">
+        <h2 id="verdict-title">Result</h2>
+      </div>
+      <p class="panel-sub" id="verdict-sub">Your score will appear here.</p>
+    </header>
+
+    <div class="finding">
+      <p class="finding-label">Chance this was AI-written</p>
+      <div class="finding-number">
+        <span id="gauge-number" class="numeral">0</span><span class="percent">%</span>
+      </div>
+      <div class="verdict-badge" id="verdict-badge" data-tone="idle">No result</div>
+    </div>
+
+    <div class="rail" id="rail" role="img" aria-label="AI probability scale, 0 to 100 percent">
+      <div class="rail-track">
+        <span class="rail-band band-human" aria-hidden="true"></span>
+        <span class="rail-band band-mixed" aria-hidden="true"></span>
+        <span class="rail-band band-ai" aria-hidden="true"></span>
+        <span class="rail-fill" id="gauge-fill" aria-hidden="true"></span>
+        <span class="rail-needle" aria-hidden="true"></span>
+      </div>
+      <div class="rail-scale" aria-hidden="true">
+        <span class="rail-end"><b>0</b><i>human</i></span>
+        <span class="rail-tick rail-tick--65">65</span>
+        <span class="rail-tick rail-tick--80">80</span>
+        <span class="rail-end rail-end--stop"><b>100</b><i>AI</i></span>
+      </div>
+      <p class="rail-caption">A simple guide: under 65% leans human · 65–79% is unclear · 80% and up leans AI-written.</p>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat">
+        <span class="stat-label">Risk level</span>
+        <span class="stat-value" id="stat-risk">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Sentences that stood out</span>
+        <span class="stat-value" id="stat-segments">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Checked as</span>
+        <span class="stat-value" id="stat-mode">—</span>
+      </div>
+    </div>
+
+    <div class="export-row">
+      <button class="btn btn-small" id="export-txt" disabled>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+             stroke-width="1.7" aria-hidden="true">
+          <path d="M12 3v12m0 0 4-4m-4 4-4-4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round"/>
+        </svg>
+        Download report
+      </button>
+      <details class="tech-details tech-details--inline" id="file-details" hidden>
+        <summary>File details</summary>
+        <div class="tech-body">
+          <div class="hash-block" id="hash-block">
+            <span class="hash-label" title="A fingerprint of the exact text that was checked">Text fingerprint</span>
+            <code id="hash-value"></code>
+          </div>
+          <div class="export-subrow">
+            <button class="btn btn-small" id="export-csv" disabled>Data .csv</button>
+            <button class="btn btn-small btn-quiet" id="copy-hash" disabled>Copy fingerprint</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <p class="margin-note">
+      A score is a clue, not proof.<br />
+      Before any decision, look at the draft history and talk to the writer.
+    </p>
+  </section>
+</main>
+
+<!-- ───────────────────────────── 03 · details ───────────────────────────── -->
+<section class="panel workspace" aria-labelledby="workspace-title">
+  <header class="panel-head workspace-head">
+    <h2 id="workspace-title" class="visually-hidden">Details behind the result</h2>
+    <div class="tabs" role="tablist" aria-label="Detail views">
+      <button class="tab is-active" data-tab="attribution" role="tab" aria-selected="true"
+              aria-controls="panel-attribution" id="tab-attribution" tabindex="0">
+        Sentences
+      </button>
+      <button class="tab" data-tab="consensus" role="tab" aria-selected="false"
+              aria-controls="panel-consensus" id="tab-consensus" tabindex="-1">
+        Model votes
+      </button>
+      <button class="tab" data-tab="benchmark" role="tab" aria-selected="false"
+              aria-controls="panel-benchmark" id="tab-benchmark" tabindex="-1">
+        Accuracy
+      </button>
+      <button class="tab" data-tab="syllabus" role="tab" aria-selected="false"
+              aria-controls="panel-syllabus" id="tab-syllabus" tabindex="-1">
+        How it works
+      </button>
+    </div>
+  </header>
+
+  <div class="tab-panels">
+    <div class="tab-panel is-active" data-panel="attribution" id="panel-attribution"
+         role="tabpanel" aria-labelledby="tab-attribution" tabindex="0">
+      <div class="panel-toolbar">
+        <div class="legend">
+          <span class="legend-item"><i class="swatch ai-high"></i>Strong AI signal</span>
+          <span class="legend-item"><i class="swatch ai-medium"></i>Some signal</span>
+          <span class="legend-item"><i class="swatch human-safe"></i>Nothing notable</span>
+        </div>
+        <div class="toolbar-right" id="segment-summary"></div>
+      </div>
+      <div class="attribution-grid">
+        <div class="document-view" id="document-view">
+          <div class="empty-state">
+            <p>No result yet.</p>
+            <small>Check a text and this view highlights the sentences that pulled the score
+            up. A highlight shows confidence in the style, not a weak argument.</small>
+          </div>
+        </div>
+        <aside class="margin-column" aria-label="How to read the highlights">
+          <div class="note-block">
+            <h3>Reading the highlights</h3>
+            <p>A highlight shows where the writing style stood out, not where the argument is weak.
+            The big score covers the whole document.</p>
+          </div>
+          <div class="note-block note-warn">
+            <h3>What it cannot say</h3>
+            <p>Whether a person edited AI text, or an AI polished a person's text. Both look
+            mixed — that is a limit of the method, not a bug.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="tab-panel" data-panel="consensus" id="panel-consensus"
+         role="tabpanel" aria-labelledby="tab-consensus" tabindex="0">
+      <div class="panel-toolbar">
+        <div class="legend">
+          <span class="legend-item legend-quiet">Five models vote. The score is their weighted average.</span>
+        </div>
+        <div class="toolbar-right" id="ensemble-readout">—</div>
+      </div>
+      <div class="consensus-list" id="consensus-list">
+        <div class="empty-state">
+          <p>No model votes yet.</p>
+          <small>Check a text to see how each of the five models voted — and where they disagree.</small>
+        </div>
+      </div>
+
+      <details class="tech-details">
+        <summary>Writing measurements behind the score</summary>
+        <div class="tech-body">
+          <p class="tab-note">“Effect” shows which way each measurement pushed: positive toward AI,
+          negative toward human. It is evidence, not a vote.</p>
+          <div class="table-wrap">
+            <table class="data-table" id="feature-table">
+              <caption class="visually-hidden">Top writing measurements for this text</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Measurement</th><th scope="col">This text</th><th scope="col">Typical human</th>
+                  <th scope="col">Typical AI</th><th scope="col">Effect</th><th scope="col">Direction</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colspan="6" class="muted center">Check a text to fill this table.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="compression-block advanced-block" id="advanced-block" hidden>
+            <div class="tells-head">
+              <h3>Extra signals <span class="tag-quiet">punctuation · repetition · code shape</span></h3>
+              <p>Readings a simple word swap does not erase: the punctuation skeleton, invisible
+                characters, sentence-to-sentence repetition, and code structure. Every one was
+                measured on texts the models never saw. None of them changes the score.</p>
+            </div>
+            <div class="compression-grid" id="advanced-grid"></div>
+            <p class="compression-foot" id="advanced-foot"></p>
+          </div>
+
+          <div class="compression-block" id="compression-block" hidden>
+            <div class="tells-head">
+              <h3>Compression test <span class="tag-quiet">context only</span></h3>
+              <p>How much a zip compressor can shrink the text. Repetitive writing compresses
+                harder, and AI writing is often repetitive — but so is careful writing by a
+                non-native speaker. It is shown for context and never scored.</p>
+            </div>
+            <div class="compression-grid" id="compression-grid"></div>
+            <p class="compression-foot" id="compression-foot"></p>
+          </div>
+
+          <div class="tells-block" id="tells-block" hidden>
+            <div class="tells-head">
+              <h3>Common phrases found</h3>
+              <p>Counted, not judged. People use these phrases too. Source:
+                <a href="https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing"
+                   target="_blank" rel="noopener noreferrer">Wikipedia: Signs of AI writing</a> —
+                that page says the same thing: human writing shows them as well.
+              </p>
+            </div>
+            <ul class="tells-list" id="tells-list"></ul>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="tab-panel" data-panel="benchmark" id="panel-benchmark"
+         role="tabpanel" aria-labelledby="tab-benchmark" tabindex="0">
+      <div class="accuracy-grid">
+        <div class="accuracy-card">
+          <span class="accuracy-num" id="bench-essay-acc">—</span>
+          <span class="accuracy-cap">of essays judged correctly</span>
+        </div>
+        <div class="accuracy-card">
+          <span class="accuracy-num" id="bench-code-acc">—</span>
+          <span class="accuracy-cap">of code files judged correctly</span>
+        </div>
+      </div>
+      <p class="accuracy-plain">In plain terms: about <strong>9 in 10</strong> essays and
+      <strong>7 in 10</strong> code files get the right answer.</p>
+      <p class="accuracy-note" id="bench-note">Measured on texts the models never saw during training.</p>
+      <p class="accuracy-note accuracy-note--small">A score is a clue, not proof — short or
+      paraphrased text is harder to judge.</p>
+
+      <details class="tech-details">
+        <summary>How these numbers were measured</summary>
+        <div class="tech-body">
+          <p class="tab-note">Five simple models read the same text and vote. Each was fitted
+          on public essays and competitive code, then tested once on documents it had never
+          seen. The numbers above are the strongest of the five, measured on
+          <strong id="bench-note-count">held-out text</strong> — not on the text they learned from.</p>
+          <div class="unit-charts">
+            <figure class="mini-chart">
+              <figcaption>Learning curve</figcaption>
+              <p class="chart-note">Error on practice and test text, epoch by epoch. Both settle
+              low — more practice stopped helping.</p>
+              <canvas id="gd-canvas" width="520" height="200" aria-label="Training and validation loss per epoch"></canvas>
+              <div class="legend chart-legend">
+                <span class="legend-item"><i class="dot c-ink"></i>practice set</span>
+                <span class="legend-item"><i class="dot c-oxide"></i>test set</span>
+              </div>
+            </figure>
+            <figure class="mini-chart">
+              <figcaption>Regularisation sweep</figcaption>
+              <p class="chart-note">How hard the model is allowed to study. Test accuracy peaks
+              in the middle; past it, memorising starts.</p>
+              <canvas id="reg-canvas" width="420" height="200" aria-label="L1 and L2 regularisation sweep"></canvas>
+              <div class="legend chart-legend">
+                <span class="legend-item"><i class="dot c-slate-soft"></i>L1 practice</span>
+                <span class="legend-item"><i class="dot c-slate"></i>L1 test</span>
+                <span class="legend-item"><i class="dot c-ochre-soft"></i>L2 practice</span>
+                <span class="legend-item"><i class="dot c-ochre"></i>L2 test</span>
+              </div>
+            </figure>
+            <figure class="mini-chart">
+              <figcaption>Tree depth</figcaption>
+              <p class="chart-note">A deeper tree fits practice text almost perfectly, then loses
+              accuracy on new text. That gap is overfitting.</p>
+              <canvas id="tree-canvas" width="420" height="200" aria-label="Decision tree train and test accuracy by depth"></canvas>
+              <div class="legend chart-legend">
+                <span class="legend-item"><i class="dot c-ink"></i>practice accuracy</span>
+                <span class="legend-item"><i class="dot c-oxide"></i>test accuracy</span>
+              </div>
+            </figure>
+          </div>
+          <p class="models-link-row">
+            <a class="models-link" href="models.html">Every model, dataset and training setting
+            <span aria-hidden="true">→</span></a>
+          </p>
+        </div>
+      </details>
+    </div>
+
+    <div class="tab-panel" data-panel="syllabus" id="panel-syllabus"
+         role="tabpanel" aria-labelledby="tab-syllabus" tabindex="0">
+      <ol class="how-steps">
+        <li>
+          <span class="how-num" aria-hidden="true">1</span>
+          <div>
+            <h3>Paste a text</h3>
+            <p>An essay, a paragraph, or a code file. It stays on this server.</p>
+          </div>
+        </li>
+        <li>
+          <span class="how-num" aria-hidden="true">2</span>
+          <div>
+            <h3>Five models read the writing style</h3>
+            <p>They look at word choice, sentence rhythm, and repetition — not what the text means.</p>
+          </div>
+        </li>
+        <li>
+          <span class="how-num" aria-hidden="true">3</span>
+          <div>
+            <h3>You get one plain score</h3>
+            <p>Plus the sentences that stood out, and a note on what the score cannot prove.</p>
+          </div>
+        </li>
+      </ol>
+      <p class="how-note">No account. No ads. Nothing sent to a third-party AI.</p>
+      <p class="models-link-row">
+        <a class="models-link" href="models.html">Read how the models are trained —
+        datasets, settings and limits <span aria-hidden="true">→</span></a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<footer class="colophon">
+  <div class="colophon-rule" aria-hidden="true"></div>
+  <div class="colophon-grid">
+    <div>
+      <h2>About this page</h2>
+      <p>Runs on our own models. No tracking, no ads, and nothing sent to a third-party AI.
+      Set in self-hosted Instrument Serif, Instrument Sans, and IBM Plex Mono.</p>
+      <p class="colophon-links"><a href="models.html">Models &amp; data</a>
+      <span aria-hidden="true">·</span> <a href="#intake">Back to the checker</a></p>
+    </div>
+    <div>
+      <h2>What it can't do</h2>
+      <p><strong>A score is a clue, not proof of misconduct.</strong> New models, paraphrasing,
+      and short texts can all break a detector. A person should review the work before any
+      academic action.</p>
+    </div>
+  </div>
+  <p class="colophon-foot">
+    <span>VeriGuard AI · AI writing check</span>
+    <span>v2.0 · 2026</span>
+  </p>
+</footer>
+
+<div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+<script src="app.js?v=2026-11-15e"></script>
+</body>
+</html>

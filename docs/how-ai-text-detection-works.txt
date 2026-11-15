@@ -1,0 +1,671 @@
+================================================================================
+VERIGUARD AI — AI TEXT AUR HUMAN TEXT MEIN FARQ KAISE PATA CHALTA HAI
+Ek seedhi baat, bina jargon ke. Jo cheezein asal mein naapi jaati hain,
+jo sirf hawa mein kee jaati hain, aur hamare apne corpus par kya nikalta hai.
+================================================================================
+
+Ye file padhne ka tareeqa
+-------------------------
+Har section ke teen hisse hain:
+  KYA KEHTE HAIN   - duniya mein jo dawa ki jaati hai
+  KYA NAAPTE HAIN  - jo asal mein measure hota hai
+  HAMARE NUMBERS   - VeriGuard ke 3,200 held-out essays par jo nikla
+
+Numbers source: models/tell_measurements.json, models/compression_measurements.json,
+models/forensic_measurements.json, models/code_tell_measurements.json,
+models/evaluation_report.json. Regenerate karne ke commands file ke end mein hain.
+
+
+--------------------------------------------------------------------------------
+0. SABSE PEHLE: KOI SOFTWARE "JAAN" NAHI SAKTA
+--------------------------------------------------------------------------------
+AI detector koi sachchaai ki machine nahi hai. Wo ek probability model hai jo
+likhe hue text ke patterns ko us data se compare karta hai jis par usse train
+kiya gaya. Isliye:
+
+  - 100% confident detector jhooth bol raha hai. Koi bhi detector 100% nahi hota.
+  - Same text, thoda edit, aur score badal jaata hai. Ye normal hai, bug nahi.
+  - Human likha hua AI lag sakta hai (formal student, non-native speaker,
+    template se likha gaya assignment).
+  - AI likha hua human lag sakta hai (paraphrase tool, manual rewriting,
+    translation, heavy editing).
+
+Isi liye VeriGuard har report mein likhta hai:
+  "probabilistic signal, not proof of misconduct. Human review required."
+Aur teen band use karta hai, do nahi, taaki "pakka AI" jaisa jhooth na bole.
+
+
+--------------------------------------------------------------------------------
+1. AI WRITING KAB "AI JAISI" LAGTI HAI
+--------------------------------------------------------------------------------
+AI text ki koi ek fingerprint nahi hoti. Neeche wahi cheezein hain jo asal mein
+baar baar dikhti hain, aur jo detectors count karte hain.
+
+1.1 Vocabulary jo har model use karta hai
+  Words/phrases: delve, intricate, tapestry, underscore, pivotal, crucial,
+  meticulous, robust, seamless, leverage, foster, navigate, realm, testament,
+  "it is important to note", "in today's fast-paced world".
+  Kyun: training data ki distribution. Model wahi word chunta hai jo uske
+  corpus mein common hai. 2023, 2024, 2025 aur 2026 ke models ke favourite
+  words alag hain, isliye VeriGuard era-tagged lists rakhta hai (2023-24,
+  2024-25, 2025-26, 2026+).
+  Hamare numbers: ye signal corpus par kamzor hai. AUC 0.540 (2023 list),
+  0.556 (2024 list), 0.514 (2025), 0.468 (2026). AUC 0.5 = coin flip.
+  Matlab: word list akela kuch nahi pakadta.
+
+1.2 Copula avoidance (is/are ki jagah fancy verbs)
+  "The report serves as a testament to..." instead of "The report is a test..."
+  "The city acts as a hub..." instead of "The city is a hub..."
+  Kyun: instruction-tuned models ko "weak verbs" se bachne ki training milti
+  hai, to wo "serves as", "stands as", "functions as", "represents" use karte
+  hain.
+  Hamare numbers: AUC 0.518. Noise ke andar.
+
+1.3 Negative parallelism
+  "It is not just a tool, it is a philosophy."
+  "Not only ... but also ..."
+  "Less about X, more about Y."
+  Kyun: rhetorical template jo model bahut use karta hai.
+  Hamare numbers: AUC 0.496. Noise ke andar. Count hota hai, score nahi badalta.
+
+1.4 Rule of three
+  Teen cheezein ek saath: "clear, concise, and compelling".
+  Kyun: model ka default rhythm. Lists of three sabse zyada generate hoti hain.
+  Hamare numbers: AUC 0.629. Corpus ka doosra sabse strong tell, phir bhi
+  akela verdict ke liye kaafi nahi.
+
+1.5 -ing tail (participial tail)
+  "..., highlighting the importance of teamwork."
+  "..., underscoring the need for change."
+  Kyun: sentence ko khatam karne ka template. Model har paragraph ke end mein
+  ek aisa clause jodta hai.
+  Hamare numbers: AUC 0.532. Weak.
+
+1.6 Vague attribution
+  "Experts say", "Studies show", "Research suggests", "It is widely believed".
+  Kyun: model source invent nahi karta, to wo generic authority phrase use
+  karta hai.
+  Hamare numbers: AUC 0.511. Weak.
+
+1.7 Formulaic framing
+  "In today's world", "In conclusion", "Overall, it is clear that",
+  "When it comes to".
+  Hamare numbers: AUC 0.505. Weak.
+
+1.8 Abstract landscape
+  "The landscape of modern education", "the realm of possibility",
+  "the tapestry of human experience".
+  Hamare numbers: AUC 0.508. Weak.
+
+1.9 Paste artifacts (sabse strong provenance signal)
+  Chat window se copy-paste ke nishaan:
+  - "Certainly! Here is a revised version..."
+  - "As an AI language model..."
+  - "I hope this helps!"
+  - "Let me know if you want me to expand any section."
+  - "utm_source=chatgpt.com" URL ke andar
+  - "[Your Name]" / "[Insert topic]" jaise template slots
+  Ye stylistic habit nahi, provenance hai. VeriGuard inhe alag group mein
+  rakhta hai (artifact), aur agar ek bhi mile to human-side relief band ho
+  jaati hai. Corpus mein 115 / 3,200 documents par mile.
+
+1.10 Em dash density
+  AI text mein em dash (—) ka use badh gaya hai. Lekin human editors bhi
+  use karte hain, isliye ye akela evidence hai, verdict nahi.
+  Hamare numbers: AUC 0.497. Noise.
+
+AI signals ka sach
+------------------
+In 21 signals mein se sirf 4 coin flip se 0.05 AUC se zyada door hain:
+  qualifiers            0.351  (human side)
+  rule of three         0.629
+  AI vocab 2024         0.556
+  AI vocab 2023         0.540
+Baaki 17 signals 0.468 se 0.518 ke beech hain. Isliye VeriGuard inhe
+"evidence" ki tarah dikhata hai, model ke andar feature ki tarah nahi.
+Agar inhe model mein daala jaaye to poore block ka fayda +0.0003 AUC hai.
+
+
+--------------------------------------------------------------------------------
+2. HUMAN WRITING KAB "HUMAN JAISI" LAGTI HAI
+--------------------------------------------------------------------------------
+Human detection ka matlab "AI ki absence" nahi hai. Humans ke apne positive
+signals hote hain, aur wahi zyada reliable hain.
+
+2.1 Qualifiers (hedges)
+  "maybe", "perhaps", "I think", "sort of", "kind of", "probably",
+  "a bit", "somewhat", "I guess".
+  Kyun: human apni uncertainty likhta hai. Model confidently likhta hai.
+  Hamare numbers: AUC 0.351 (0.5 se neeche, matlab human side). Human mean
+  0.184 per 100 words vs AI 0.0595. Ye corpus ka sabse strong single signal
+  hai, aur ye human ki taraf ishaara karta hai.
+  Warning: DAAIG corpus ke "human" essays non-native learners ke hain, to
+  qualifiers kuch had tak register ka effect bhi hain. Isliye relief bounded
+  hai (max 5 points), blind discount nahi.
+
+2.2 Simple copula
+  "is", "are", "was", "were" ka seedha use. Human "The plan is risky" likhta
+  hai; AI "The plan represents a significant risk" likh sakta hai.
+  Hamare numbers: AUC 0.512. Weak.
+
+2.3 Plain verbs
+  "use" instead of "utilise", "help" instead of "facilitate", "show" instead
+  of "demonstrate".
+  Hamare numbers: AUC 0.509. Weak.
+
+2.4 Wordy constructions
+  "due to the fact that", "in order to", "a large number of".
+  Ye dono taraf milte hain, isliye direction mixed hai.
+  Hamare numbers: AUC 0.510. Weak.
+
+2.5 First person aur concrete detail
+  "I", "we", specific dates, names, numbers, chhote anecdotes, mistakes,
+  repetition, asli duniya ki detail.
+  VeriGuard inhe dictionary se nahi, style se pakadta hai: sentence length
+  variance, punctuation, function-word distribution (TF-IDF + dense block).
+
+Human signals ka sach
+---------------------
+Sirf qualifiers hi statistically human side par hain. Baaki 4 human families
+ka AUC 0.5 ke aas paas hai. Isliye VeriGuard ka human relief in sab ko
+jodta hai, lekin cap lagata hai: maximum 5 points, sirf 0.80 se neeche, aur
+agar paste artifact mile to zero.
+
+
+--------------------------------------------------------------------------------
+3. COMPRESSION RATIO AUR ENTROPY (zero-shot, bina training)
+--------------------------------------------------------------------------------
+Ye trick 2025-2026 mein popular hui. Idea simple hai.
+
+3.1 Formula
+  compression_ratio = len(zlib.compress(text.encode())) / len(text.encode())
+
+  Example: 1,000 bytes ka text, compress hone ke baad 440 bytes.
+  Ratio = 0.44. Matlab 56% bytes repeat/redundant the.
+
+3.2 Logic kya hai
+  Compressor repeated patterns dhoondhta hai. Agar text apne hi phrases
+  dohrata hai (low entropy), to wo zyada compress hota hai. AI text mein
+  template phrases, parallel structures aur predictable transitions zyada
+  hote hain, to theory kehti hai: AI text zyada compress hoga.
+
+  Entropy = Shannon entropy of the byte distribution, bits per byte (0-8).
+  Zyada entropy = zyada variety = kam predictable.
+
+3.3 Hamare corpus par kya nikla (3,200 held-out essays)
+  signal                          AUC    length-controlled   human    AI
+  compressed_bytes_per_100_words  0.624  0.601               243.90   259.40
+  zlib_ratio                      0.446  0.384               0.4409   0.4287
+  gzip_ratio                      0.449  0.382               0.4472   0.4355
+  zlib_ratio_level9               0.450  0.389               0.4454   0.4339
+  entropy_bits_per_byte           0.539  0.542               4.2945   4.3033
+  zlib_prefix_ratio               0.491  0.501               0.4807   0.4774
+
+  Padhne ka tareeqa:
+  - zlib_ratio ka AUC 0.446 hai. Dhyaan dein: AUC ki orientation "zyada value =
+    AI" hai, lekin ratio chhota hona zyada compression hai. AI ka ratio 0.4287
+    hai, human ka 0.4409 — matlab AI thoda ZYADA compress hota hai, jaisa
+    hypothesis kehta hai. Ulta karne par AUC 0.554 hota hai: direction sahi,
+    separation bahut kam. Akela verdict nahi.
+  - Human essays thode kam compress hue; wajah length aur vocabulary ka mix
+    hai, isliye neeche length control zaroori hai.
+  - compressed_bytes_per_100_words 0.624 dikhta hai, lekin ye average word
+    length ka proxy hai (corr 0.52). Lamba word = zyada bytes per word.
+    Hamare dense block mein word-length feature pehle se hai, to ye naya
+    signal nahi hai.
+  - Length control ke baad sab gir jaata hai: 400-520 words ki matched band
+    mein zlib_ratio ka AUC 0.320 hai. Matlab jo bhi signal tha, wo zyadatar
+    document ki length thi. Ratio lamba text ke saath girta hai
+    (corr -0.42), aur AI essays is corpus mein thode lambe hain.
+
+3.4 Kya ye ensemble mein kuch jodta hai
+  Optimistic test (held-out par fit aur score, jo upper bound hai):
+  ensemble 0.9613 -> ensemble + compression 0.9645.
+  Chhota gain, aur ye data leakage ki taraf jhukta hua test hai. Isliye
+  VeriGuard compression ko sirf dikhata hai, score mein nahi daalta.
+
+3.5 To phir iska fayda kya
+  - Zero training data. Do line ka code. Har text par milliseconds mein chalta hai.
+  - Paraphrase ke baad bhi kuch redundancy bachi rehti hai.
+  - Independent reading hai: model ke saath agree kare ya na kare, ye apni
+    baat kehta hai. Report mein evidence ke taur par useful.
+  - Short text par kaam nahi karta (64 bytes se kam par skip).
+  - Code par bhi chalta hai, lekin code ka apna redundancy structure hota
+    hai, isliye wahan interpretation alag hai.
+
+3.6 Formula ki hadd
+  Compressor authorship nahi naapta, redundancy naapta hai. Ek careful
+  non-native human essay chhote vocabulary ki wajah se AI se zyada
+  compress ho sakta hai. Ek AI essay jisme deliberately variation daala
+  gaya ho, kam compress ho sakta hai. Isliye ye signal verdict nahi ho sakta.
+
+3.7 Advanced signals: paraphrase ke baad kya bachta hai
+  Word swap karne wale tools words badalte hain; neeche wali cheezein
+  aksar waise hi reh jaati hain. Essay wali families 3,200 held-out
+  essays par measure hui hain, code wali 1,445 held-out submissions par.
+  (a) se (d) aur (f) score mein nahi jaati: ye evidence hain, input nahi.
+  (e) ek structure floor hai jo score ko chhoota hai, aur wahi ek
+  exception hai — neeche wajah saaf likhi hai.
+
+  (a) Punctuation skeleton
+      Words ignore karke sirf punctuation marks ka sequence dekha jaata hai:
+      counts, Shannon entropy, aur 3-mark n-grams ka reuse.
+      Measured: comma density 5.72 per 100 words (AI) vs 3.66 (human),
+      AUC 0.756; length quartiles ke andar bhi 0.748. Punctuation density
+      13.74 vs 11.71, AUC 0.642 (0.628 controlled). 3-mark entropy AI mein
+      kam (3.70 vs 4.00), matlab patterns zyada repeat hote hain.
+      Ye is file ka sabse strong "naya" signal hai. Phir bhi akele 0.76
+      ka matlab hai: 100 pairs mein 76 baar AI upar, 24 baar human.
+      Verdict ke liye kaafi nahi.
+
+  (b) Transport characters
+      Zero-width space (\u200b), non-breaking space (\xa0), smart quotes.
+      Ye authorship nahi, copy-paste ka nishaan hain: Google Docs export,
+      web page copy, chat window — sab chhod sakte hain.
+      Measured: NBSP human essays mein 0.79 per document, AI mein 0.07;
+      zero-width dono mein lagbhag absent (AI 0.02 per doc, human 0.00);
+      smart quotes dono mein ~0.13, AUC 0.514 (yani koi signal nahi).
+      Isliye ye "kahan se aaya" batata hai, "kisne likha" nahi. Panel mein
+      count dikhta hai, score mein kabhi nahi jaata.
+
+  (c) Sentence-to-sentence drift
+      Har sentence ko uske apne document ke IDF se vector banaya jaata hai,
+      phir consecutive sentences ka cosine similarity naapa jaata hai.
+      Claim: AI har sentence ko smooth bridge se jodta hai, isliye spread
+      flat hota hai; human beech-beech mein topic jump karta hai.
+      Measured: mean cosine 0.143 (human) vs 0.123 (AI); spread 0.0915 vs
+      0.0790; flatness 0.917 vs 0.928, AUC 0.652. Spread ka AUC 0.347 — direction
+      claim ke saath hai, lekin separation chhoti hai. Jump rate ulta
+      dikhta hai (AI 0.827 vs human 0.747) kyunki AI ka baseline cosine
+      hi neeche hai. Isliye ise "weak, direction-partial" padhein.
+
+  Essay block ka stacked test: ensemble 0.9613 -> in-sample 0.9614 ->
+  out-of-fold 0.9604. Out-of-fold matlab blender ne jo fold dekha hi nahi,
+  us par score. Yani ye block ensemble ko kuch nahi deta. Isliye display
+  hota hai, input nahi.
+
+  (d) Code structure
+      Chaar readings: import block order, defensive guards (raise,
+      isinstance, assert, None/negative check, try), scaffolding
+      (docstrings, type hints, __main__), aur debug residue (commented-out
+      code, `# print(...)`, TODO).
+      Measured on 1,445 held-out submissions:
+        strongest reading = import count 0.662 (human) vs 0.410 (AI) per
+        doc, AUC 0.463 (0.474 length-controlled); debug comments
+        (`# print(...)` style) 0.195 vs 0.045, AUC 0.468 (0.473);
+        commented-out code 0.171 vs 0.096, AUC 0.490 (0.493). Teeno
+        human side par hain.
+        function count 0.772 (human) vs 0.702 (AI) per doc, AUC 0.519
+        (0.535 controlled): direction bhi ulta hai, yani "AI code mein
+        zyada functions" is corpus par nahi milta.
+        Jo docs imports rakhte hain, unme sorted ratio AI 0.766 vs human
+        0.759 — alphabetization mein koi farq nahi (AUC 0.507).
+        Defensive `raise ValueError/TypeError` corpus mein lagbhag nahi
+        mila (human 0.0034 per submission, AI 0.0000).
+      Stacked: 0.7375 -> 0.7568 in-sample -> 0.7360 out-of-fold.
+      Matlab "AI code hamesha tidy hota hai" is corpus par reproduce nahi
+      hota. Panel evidence dikhata hai, verdict nahi badalta.
+
+  (e) Formulaic structure — ye ek hi family hai jo score ko chhooti hai
+      Upar (a)-(d) sirf dikhte hain. Ye nahi: ye ek rule-based floor hai,
+      kyunki problem style ki nahi, structure ki thi. Teen patterns:
+        1. Chat wrapper: document ke shuru ki 6 non-blank lines / 600
+           characters ke andar "Here is a detailed essay", "written in
+           simple English", "Sure, here..." jaisa preamble — aur document
+           kam se kam 120 words ka ho. Floor = 0.80.
+        2. Part headers: do ya zyada "Part 1", "Part 2", "Section 3"
+           jaise line headers. Ek heading normal essay furniture hai;
+           multi-part skeleton ChatGPT ka pattern hai. Floor = 0.75.
+        3. Numbered skeleton: 10+ enumerated lines, content lines ka 30%+,
+           aur 60%+ ek consecutive run mein; saath mein ek repeated
+           two-word sentence frame (jaise "It teaches...", "It encourages...")
+           30%+ sentences mein. Floor = 0.75.
+      Floor ka matlab: final score = max(score, floor). Ye sirf upar
+      uthata hai, kabhi neeche nahi; model ka raw number waisa hi rehta
+      hai aur report mein alag dikhta hai. Relief pehle chalti hai, floor
+      uske baad — isliye ek chhoti Hindi tail ya emoji essay ko wapas
+      neeche nahi kheench sakti.
+
+      Measured (3,200 held-out essays):
+        gate fired: 0/1,600 human (0.00%), 16/1,600 AI (1.00%).
+        FPR: 1.562% -> 1.562% (0.65 band), 0.375% -> 0.375% (0.80 band).
+        Recall: 76.625% -> 76.875% (+0.25), 66.688% -> 67.125% (+0.44).
+        Moved: 0 human, 8 AI documents.
+      Matlab: ordinary student prose par ye gate lagbhag kabhi nahi
+      lagta, aur jo AI documents ise trigger karte hain unme se aadhe
+      pehle se hi high band mein the. Isliye cost zero ke qareeb hai.
+
+      Fixture repo mein hai: data/regression/numbered_ai_essay.txt.
+      Jis document ne bug report kiya tha — 213 numbered one-liners,
+      har line "It teaches / It encourages / It promotes" — wo pehle
+      model se 32.18% ("LIKELY HUMAN") aata tha. Ab: 32.18% -> 80.00%,
+      floor 0.80, reasons chatbot_preamble + numbered_list +
+      repeated_starters. Relief us document par lag hi nahi rahi thi
+      (paste artifacts present, 0 points), isliye asli fix yahi tha.
+
+      Ek honest baat: user ka pehla shak tha ki line numbers burstiness
+      tod rahe hain. Napa: enumerators hatane se rhythm sirf Δ mean 0.036
+      words / Δ std 0.064 badalta hai — matlab wo theory measurably galat
+      thi. Enumerator stripping hygiene ke liye rakha gaya (segment
+      features "12." ko word nahi ginte), fix floor se aaya.
+
+  (f) Invisible characters (exact count, zero guessing)
+      2026 ke watermark-remover tools ka premise simple hai: chat window aur
+      web page aise characters chhod dete hain jo aankh ko dikhte nahi.
+      Zero-width space (U+200B), joiner (U+200C/U+200D), word joiner
+      (U+2060), BOM (U+FEFF), bidi controls (U+202A-E, U+2066-9), narrow
+      no-break space (U+202F), figure space (U+2007), exotic spaces
+      (U+2000-U+200A, U+3000), soft hyphen (U+00AD).
+      Scanner har character ko `ord()` se pehchanta hai, isliye count aur
+      codepoint par koi guessing nahi: total, family-wise count, pehla
+      offset, aur aas-paas ka context jisme invisible char `[U+200B]` ki
+      tarah likha hota hai. Panel, .txt report aur .csv report teeno mein
+      yahi inventory jaati hai.
+
+      Do shapes ko "suspicious" kaha jaata hai, kyunki normal text unhe
+      produce nahi karta:
+        1. zero-width character do ASCII letters/digits ke beech
+           (jaise `river\u200bwas`);
+        2. bidi control aisi page par jahan ek bhi Arabic/Hebrew letter
+           nahi hai.
+      Carve-outs jaan-boojh kar rakhe hain: Devanagari letter ke baad
+      ZWJ/ZWNJ normal orthography hai, aur Arabic/Hebrew text mein bidi
+      control zaroori hai — isliye wo bina baaki evidence ke fire nahi karte.
+
+      Measured (3,200 held-out essays): zero-width ki presence AUC 0.505
+      (length quartiles ke andar 0.507) — bilkul separation nahi.
+      NBSP presence AUC 0.393 (0.419), yani human side par, kyunki Word
+      aur web export bhi NBSP chhodte hain. Smart quotes 0.514.
+      Matlab: character ka hona proof hai ki text kahin se copy hua,
+      proof nahi ki kisne likha. Isliye ye block score mein kabhi nahi
+      jaata; `0` ka matlab bhi "human" nahi hota.
+
+
+--------------------------------------------------------------------------------
+4. SOFTWARE SCORE KAISE BANATA HAI (VeriGuard ka case)
+--------------------------------------------------------------------------------
+4.1 Features
+  Essay mode do tarah ke features use karta hai:
+  - TF-IDF (1-2 word n-grams): kaunse words/phrases kitne aa rahe hain.
+  - Dense block (16 numbers): sentence length, punctuation, function words,
+    readability, word length, vocabulary richness, etc.
+
+  Prose mode 30 words se kam input par score deta hi nahi:
+  "Text too short for reliable analysis. Please enter at least 30 words."
+  Wajah: 20-25 words mein ek hi clause saare features decide karta hai,
+  aur router khud guess kar raha hota hai. Explicit code mode chhote
+  snippet ko allow karta hai, kyunki wahan syntax khud evidence hai.
+
+4.2 Models
+  Paanch classifiers: logistic regression, decision tree, naive Bayes,
+  Gaussian naive Bayes, k-nearest neighbours. Har model apni probability
+  deta hai. Unka F1-weighted mean final score hota hai.
+  Isi liye dashboard par har model alag dikhta hai: spread honest part hai.
+
+4.3 Bands
+  < 65%   LIKELY HUMAN          (green)
+  65-79%  MIXED / UNCERTAIN     (amber)
+  80%+    HIGH AI PROBABILITY   (red)
+
+  Ye bands 0.50 ke default se zyada conservative hain. Numbers:
+  threshold  FPR (human flagged)  recall (AI caught)  precision
+  0.50       5.19%                85.38%              94.27%
+  0.65       1.81%                78.13%              -
+  0.80       0.38%                66.69%              99.44%
+
+  FPR = false positive rate: kitne human essays galti se flag hue.
+  Recall = kitne AI essays pakde gaye.
+  Trade-off saaf hai: 0.80 par human ko galti se flag karna 5.19% se
+  0.38% ho jaata hai, lekin 18.7 points AI chhoot jaate hain. VeriGuard
+  false accusation ko zyada mehnga maanta hai.
+
+4.4 Human relief (bounded)
+  Formula:
+    adjusted = max( p * (1 - max_relative * boost), p - max_absolute )
+
+  Conditions (sab zaroori):
+    - essay mode
+    - zero paste artifacts
+    - p < 0.80 (high band kabhi nahi chhua jaata)
+    - max_relative = 0.40, max_absolute = 0.05 (5 points)
+
+  Matlab: agar human signals milte hain to score thoda kam hota hai, lekin
+  5 points se zyada nahi, aur confident AI verdict kabhi nahi badalta.
+
+  Measured effect (3,200 held-out essays):
+    flagged at all (>= 0.65): 1.81% -> 1.56%
+    recall @ 0.80:            66.69% -> 66.69% (unchanged)
+    4 humans rescued, 24 AI documents amber se human band mein aaye.
+  Wo 24 AI documents relief ka cost hain. Isliye relief 5 points par cap hai.
+
+4.4b Formulaic floor (sirf upar)
+  Ye relief ka ulta hai: relief score kam karti hai, floor score badhata
+  hai — lekin sirf tab jab document apna structure khud dikha raha ho.
+
+  Rule:
+    preamble (>= 120 words)                    -> final = max(p, 0.80)
+    two or more Part/Section headers            -> final = max(p, 0.75)
+    numbered list AND repeated starters         -> final = max(p, 0.75)
+
+  Kabhi nahi hota:
+    - 120 words se chhota document (chhoti list ko skeleton nahi kehte)
+    - numbered list akele (list hona normal student writing hai)
+    - repeated starters akele (wo bhi normal hai)
+    - ek akela heading (normal essay furniture hai)
+    - floor kabhi score ko neeche nahi laata
+    - raw model probability kabhi nahi badalti
+
+  Order: ensemble -> human relief -> formulaic floor -> band.
+  Isliye relief jitna bhi discount de, structurally earned floor usse
+  wapas upar khinchta hai, aur ek Hindi tail/emoji floor ko tod nahi sakta.
+
+  Measured (3,200 held-out essays):
+    human documents par gate: 0/1,600 = 0.00%
+    AI documents par gate:    16/1,600 = 1.00%
+    FPR dono bands par unchanged; recall +0.25 / +0.44 points.
+    Sirf 8 AI documents move hue; 0 human.
+  Wo 1% ceiling pehle se likha gaya tha, aur run usi ke andar raha.
+
+4.5 Score ke saath kya dikhta hai
+  - raw model probability (relief se pehle)
+  - pre-override probability (relief ke baad, floor se pehle)
+  - adjusted probability (floor ke baad) — yahi final verdict hai
+  - kitne points relief mile, kis cap tak
+  - formulaic gate: reasons, floor, structural score, kitne points add hue
+  - kaunse signals mile (counts aur quotes ke saath)
+  - compression/entropy readings (score mein nahi)
+  - punctuation, transport characters aur drift (score mein nahi)
+  - formulaic structure ka poora profile: preamble, headers, numbered
+    lines, repeated starters, shape, rhythm, script tail
+  - code mode mein import order, guards, scaffolding, debug residue
+  - per-sentence attribution
+  - disclaimer
+
+  Ek discount jo reader ko dikhe nahi, wo bug se alag nahi hota. Isliye
+  raw, pre-override aur adjusted teeno print hote hain: UI, .txt report,
+  .csv, API JSON.
+
+
+--------------------------------------------------------------------------------
+5. METRICS KO KAISE PADHEIN (bina stats background ke)
+--------------------------------------------------------------------------------
+AUC (ROC-AUC)
+  0.5 = coin flip. 1.0 = perfect ranking. 0.7 = usable. 0.9+ = strong.
+  0.35 = ulta, matlab signal human side par hai (jaise qualifiers).
+
+FPR (false positive rate)
+  Jitne human documents hain, unmein se kitne AI bataye gaye.
+  Hamara 0.80 band: 0.38%. 0.65 band: 1.81%.
+
+Recall
+  Jitne AI documents hain, unmein se kitne pakde gaye. Hamara 66.69%.
+
+Precision
+  Jo AI bataya gaya, usmein se kitna sach mein AI tha. Hamara 99.44%
+  (0.80 band par).
+
+AUC vs accuracy
+  Accuracy threshold par depend karti hai. AUC threshold-free hai, isliye
+  features compare karne ke liye better hai. Dono report mein hain.
+
+Standard deviation (CV table mein)
+  Fold-to-fold noise. Agar do features ka farq isse chhota hai, to farq
+  shayad luck hai. Isi liye tells ka +0.006 gain "noise ke andar" kaha gaya.
+
+
+--------------------------------------------------------------------------------
+6. DETECTION KO KYA TODTA HAI (honest list)
+--------------------------------------------------------------------------------
+6.1 Paraphrasing / humanizing tools
+  Word-level signals mar jaate hain. Structure ke signals bache rehte hain.
+  Isliye ensemble TF-IDF par akela depend nahi karta.
+
+6.2 Translation
+  Hindi se English translate kiya hua human text AI jaisa lag sakta hai:
+  simple sentences, repeated function words, formal register.
+
+6.3 Non-native writing
+  Chhota vocabulary, qualifiers, repeated phrases. Ye human signals ki tarah
+  dikhte hain. Isi liye qualifiers ka signal mixed hai, aur relief capped hai.
+
+6.4 Formal academic template
+  "In conclusion", "This essay will discuss", passive voice, no first person.
+  Template human ka bhi ho sakta hai, AI ka bhi. VeriGuard ise weak signal
+  maanta hai, proof nahi.
+
+6.5 Code
+  Code detection hamare corpus par genuinely weak hai: AUC 0.776. Offline
+  heuristic 63.2% vs 54.7% inversion dikhata hai. README §11 mein likha hai.
+  Code par verdict ko suggestion ki tarah padhein, proof ki tarah nahi.
+
+6.6 Adversarial editing
+  Koi bhi detector jaan-boojh kar evade kiya ja sakta hai. Ye file evasion
+  ka guide nahi hai; ye batati hai ki score ko final answer na maanein.
+
+
+--------------------------------------------------------------------------------
+7. PRACTICAL: REPORT KAISE PADHEIN
+--------------------------------------------------------------------------------
+Step 1  Label dekhein, sirf number nahi. 72% ka matlab "mixed", "cheater" nahi.
+Step 2  Raw, pre-override aur adjusted score compare karein. Relief line
+        batati hai kitna aur kyun kam hua; formulaic line batati hai kitna
+        aur kis structural reason se upar utha.
+Step 3  Surface tells padhein. Quotes ke saath aate hain, taaki aap khud
+        dekh sakein ki count sahi hai ya nahi.
+Step 4  Artifact group dekhein. Agar "Certainly! Here is..." mila hai to
+        provenance ka sawaal hai, style ka nahi.
+Step 5  Per-sentence attribution dekhein. Poora document AI ho ye zaroori
+        nahi; kuch sentences human, kuch AI ho sakte hain.
+Step 6  Compression block ko evidence samjhein, verdict nahi. Uska AUC
+        0.446 hai; akela kuch decide nahi karta.
+Step 7  Advanced signals padhein: punctuation comma-heavy hai ya nahi,
+        zero-width/NBSP mile ya nahi, drift flat hai ya nahi. Har reading
+        ka apna measured AUC foot line mein likha hota hai. Jo cheez
+        score mein nahi jaati, use score ki tarah na padhein.
+Step 7b Formulaic block padhein: preamble, Part/Section headers, numbered
+        line share, repeated starters. Agar gate fired hai, floor line score
+        ke saath reconcile karein (pre-override -> final). Agar gate fired
+        nahi hai, wo block sirf evidence hai.
+Step 7c Invisible-character block padhein: total, verdict (none/present/
+        suspicious), codepoint list aur context. Agar zero-width kisi ASCII
+        word ke beech hai ya bidi bina RTL script ke hai, wo investigate
+        karne layak hai; warna ye sirf copy-paste ka nishaan hai. Is block
+        ka number score mein nahi jaata.
+Step 8  Human review. Har report mein likha hai, aur wo sirf legal cover nahi
+        hai: model galti karta hai.
+
+
+--------------------------------------------------------------------------------
+8. GLOSSARY
+--------------------------------------------------------------------------------
+AUC            Ranking quality, 0.5 = random, 1.0 = perfect.
+TF-IDF         Word/phrase counts weighted by how rare they are in the corpus.
+Dense feature  Hand-measured number, jaise sentence length ya punctuation rate.
+Ensemble       Kai models ka weighted average.
+Calibration    Score ko probability jaisa meaningful banane ki process.
+FPR            False positive rate: humans galti se flag hone ka percent.
+Recall         AI documents pakadne ka percent.
+Precision      Flagged documents mein se sach mein AI hone ka percent.
+Relief         Human signals milne par score se bounded discount.
+Formulaic floor Chat wrapper, Part/Section headers ya numbered-list skeleton
+               par score ki minimum value; sirf upar uthata hai, raw number
+               nahi badalta.
+Artifact       Paste/chat wrapper ka nishaan, style nahi.
+Entropy        Byte distribution ki variety, bits per byte.
+Compression    Repeated patterns hatane ke baad bacha size / original size.
+Punctuation skeleton  Words hata kar bache punctuation marks ka sequence.
+Transport char Zero-width space, NBSP, smart quote: copy-paste ka nishaan.
+Zero-width char U+200B/U+200C/U+200D/U+2060/U+FEFF: dikhta nahi, count hota hai.
+Bidi control   U+202A-E/U+2066-9: RTL text ke liye zaroori, warna suspicious.
+Provenance     Text kis path se aaya (copy-paste residue), kisne likha — nahi.
+Semantic drift Consecutive sentences ke vectors ka cosine; spread = jumpiness.
+Out-of-fold    Model ne jo data dekha hi nahi, us par score (honest gain).
+Held-out split Wo data jo training mein nahi tha; sirf test ke liye.
+30-word floor Prose par minimum input; isse chhota text score ke liye kaafi
+               evidence nahi deta, isliye tool mana kar deta hai.
+
+
+--------------------------------------------------------------------------------
+9. HAMARE NUMBERS (ek jagah)
+--------------------------------------------------------------------------------
+Corpus             : 3,200 held-out essays (DAAIG-derived, see README §3)
+Ensemble AUC       : 0.9613
++ tells            : 0.9616  (noise ke andar)
++ compression      : 0.9645 in-sample / 0.9636 out-of-fold
++ forensics        : 0.9614 in-sample / 0.9604 out-of-fold (no gain)
+Dense base (8)     : 0.8905
+Dense + tells (24) : 0.8964  (1 SD ke andar)
+Qualifiers AUC     : 0.351   (sabse strong single signal, human side)
+Rule of three AUC  : 0.629
+AI vocab 2024 AUC  : 0.556
+zlib_ratio AUC     : 0.446
+zlib matched band  : 0.320   (400-520 words)
+Comma density AUC  : 0.756   (0.748 length-controlled)
+Punctuation AUC    : 0.642   (0.628 length-controlled)
+Drift spread AUC   : 0.347   (human side, weak)
+Code tell best AUC : 0.463   (import count; debug comments 0.468)
+Zero-width AUC     : 0.505   (0.507 length-controlled; presence != authorship)
+NBSP AUC           : 0.393   (0.419; human-leaning, exports leave it)
+Code stacked       : 0.7375 -> 0.7568 in-sample -> 0.7360 out-of-fold
+Band 0.80          : FPR 0.38%, recall 66.69%, precision 99.44%
+Relief shipped     : 1.81% -> 1.56% flagged at all, 4 rescued, 24 demoted
+Formulaic gate     : 0/1,600 human (0.00%), 16/1,600 AI (1.00%)
+Formulaic cost     : FPR unchanged; recall +0.25 / +0.44; 8 AI moved, 0 human
+Reported fixture   : 32.18% -> 80.00% (preamble + numbered list + starters)
+Artifacts in corpus: 115 / 3,200
+
+
+--------------------------------------------------------------------------------
+10. REGENERATE / VERIFY
+--------------------------------------------------------------------------------
+cd veriguard-ai
+
+python -m tools.measure_tells          # 21 tell signals, stacked AUC, relief sweep
+python -m tools.measure_compression    # compression/entropy + length control
+python -m tools.measure_forensics      # punctuation, transport, drift
+python -m tools.measure_code_tells     # imports, guards, scaffolding, residue
+python -m tools.measure_formulaic      # formulaic gate rates + FPR/recall cost
+python -m tools.audit_docs             # docs ke numbers artifacts se match karte hain?
+python -m tools.audit_docs --api http://127.0.0.1:8000
+python -m tools.ablate_dense            # dense-block ablation
+python verify.py                       # 187 offline checks
+python verify.py --api http://127.0.0.1:8000   # 241 with live API
+
+Artifacts:
+  models/tell_measurements.json
+  models/compression_measurements.json
+  models/forensic_measurements.json
+  models/code_tell_measurements.json
+  models/formulaic_measurements.json
+  models/dense_ablation.json
+  models/evaluation_report.json
+
+
+--------------------------------------------------------------------------------
+11. EK LINE MEIN
+--------------------------------------------------------------------------------
+AI detector pattern-matching hai, sachchaai nahi. Achha detector wahi hai jo
+apni galti ki kimmat bataye: kitne human flag hue, kitna relief mila, aur
+kaunse signals sirf evidence hain. VeriGuard wahi karta hai, aur ye file
+wahi record rakhti hai.
+================================================================================

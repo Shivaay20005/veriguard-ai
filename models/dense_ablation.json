@@ -1,0 +1,164 @@
+{
+  "cv_logreg": {
+    "base (8)": {
+      "auc": 0.89049,
+      "sd": 0.0019,
+      "features": 8
+    },
+    "base + linguistic (16)": {
+      "auc": 0.908,
+      "sd": 0.00336,
+      "features": 16
+    },
+    "base + tells (24)": {
+      "auc": 0.89641,
+      "sd": 0.00258,
+      "features": 24
+    },
+    "base + all (32)": {
+      "auc": 0.91097,
+      "sd": 0.00354,
+      "features": 32
+    },
+    "linguistic only (8)": {
+      "auc": 0.85265,
+      "sd": 0.00384,
+      "features": 8
+    },
+    "tells only (16)": {
+      "auc": 0.74823,
+      "sd": 0.0067,
+      "features": 16
+    }
+  },
+  "univariate_auc": [
+    {
+      "feature": "avg_syllables_per_word",
+      "auc": 0.8048
+    },
+    {
+      "feature": "polysyllable_ratio",
+      "auc": 0.7989
+    },
+    {
+      "feature": "avg_word_length",
+      "auc": 0.7862
+    },
+    {
+      "feature": "function_word_ratio",
+      "auc": 0.7388
+    },
+    {
+      "feature": "flesch_reading_ease",
+      "auc": 0.7372
+    },
+    {
+      "feature": "burstiness_std",
+      "auc": 0.7362
+    },
+    {
+      "feature": "ai_buzzword_score",
+      "auc": 0.7287
+    },
+    {
+      "feature": "auxiliary_ratio",
+      "auc": 0.664
+    },
+    {
+      "feature": "qualifier_density",
+      "auc": 0.636
+    },
+    {
+      "feature": "coord_conjunction_ratio",
+      "auc": 0.618
+    },
+    {
+      "feature": "rule_of_three_density",
+      "auc": 0.6132
+    },
+    {
+      "feature": "pronoun_ratio",
+      "auc": 0.6096
+    },
+    {
+      "feature": "avg_sentence_length",
+      "auc": 0.605
+    },
+    {
+      "feature": "punctuation_density",
+      "auc": 0.5851
+    },
+    {
+      "feature": "type_token_ratio",
+      "auc": 0.5711
+    },
+    {
+      "feature": "preposition_ratio",
+      "auc": 0.5683
+    },
+    {
+      "feature": "hapax_legomena_ratio",
+      "auc": 0.565
+    },
+    {
+      "feature": "ai_vocab_2024_density",
+      "auc": 0.562
+    },
+    {
+      "feature": "sentence_count",
+      "auc": 0.56
+    },
+    {
+      "feature": "ai_vocab_2023_density",
+      "auc": 0.5466
+    },
+    {
+      "feature": "participial_tail_density",
+      "auc": 0.529
+    },
+    {
+      "feature": "plain_verb_ratio",
+      "auc": 0.5285
+    },
+    {
+      "feature": "simple_copula_density",
+      "auc": 0.5236
+    },
+    {
+      "feature": "wordy_construction_density",
+      "auc": 0.5225
+    },
+    {
+      "feature": "formulaic_framing_density",
+      "auc": 0.5185
+    },
+    {
+      "feature": "ai_vocab_2026_density",
+      "auc": 0.5174
+    },
+    {
+      "feature": "vague_attribution_density",
+      "auc": 0.5123
+    },
+    {
+      "feature": "ai_vocab_2025_density",
+      "auc": 0.5115
+    },
+    {
+      "feature": "copula_avoidance_ratio",
+      "auc": 0.5102
+    },
+    {
+      "feature": "negative_parallelism_density",
+      "auc": 0.5085
+    },
+    {
+      "feature": "em_dash_density",
+      "auc": 0.5046
+    },
+    {
+      "feature": "abstract_landscape_density",
+      "auc": 0.5007
+    }
+  ]
+}

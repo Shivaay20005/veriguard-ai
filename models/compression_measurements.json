@@ -1,0 +1,145 @@
+{
+  "generated_at": "2026-11-15T00:01:51+00:00",
+  "split": {
+    "documents": 3200,
+    "test_size": 0.2,
+    "random_state": 42
+  },
+  "method": {
+    "zlib_ratio": "len(zlib.compress(text, 6)) / len(text.encode())",
+    "gzip_ratio": "len(gzip.compress(text, 6, mtime=0)) / len(text.encode())",
+    "entropy_bits_per_byte": "Shannon entropy of the UTF-8 byte distribution",
+    "zlib_prefix_ratio": "same ratio on the first 1200 characters, to equalise length",
+    "length_control": "AUC recomputed inside word-count quartiles"
+  },
+  "signals": [
+    {
+      "signal": "compressed_bytes_per_100_words",
+      "auc": 0.6241,
+      "separation": 0.2483,
+      "orientation": "ai",
+      "human_mean": 243.8972,
+      "ai_mean": 259.4014,
+      "auc_within_length_quartiles": 0.6013,
+      "spearman_vs_words": -0.4406,
+      "documents": 3200
+    },
+    {
+      "signal": "zlib_ratio",
+      "auc": 0.4459,
+      "separation": 0.1083,
+      "orientation": "human",
+      "human_mean": 0.4409,
+      "ai_mean": 0.4287,
+      "auc_within_length_quartiles": 0.3841,
+      "spearman_vs_words": -0.5045,
+      "documents": 3200
+    },
+    {
+      "signal": "gzip_ratio",
+      "auc": 0.4486,
+      "separation": 0.1029,
+      "orientation": "human",
+      "human_mean": 0.4472,
+      "ai_mean": 0.4355,
+      "auc_within_length_quartiles": 0.3816,
+      "spearman_vs_words": -0.5344,
+      "documents": 3200
+    },
+    {
+      "signal": "zlib_ratio_level9",
+      "auc": 0.4504,
+      "separation": 0.0993,
+      "orientation": "human",
+      "human_mean": 0.4454,
+      "ai_mean": 0.4339,
+      "auc_within_length_quartiles": 0.3894,
+      "spearman_vs_words": -0.5063,
+      "documents": 3200
+    },
+    {
+      "signal": "entropy_bits_per_byte",
+      "auc": 0.5395,
+      "separation": 0.079,
+      "orientation": "ai",
+      "human_mean": 4.2945,
+      "ai_mean": 4.3033,
+      "auc_within_length_quartiles": 0.5418,
+      "spearman_vs_words": 0.0218,
+      "documents": 3200
+    },
+    {
+      "signal": "zlib_prefix_ratio",
+      "auc": 0.4913,
+      "separation": 0.0175,
+      "orientation": "human",
+      "human_mean": 0.4807,
+      "ai_mean": 0.4774,
+      "auc_within_length_quartiles": 0.5007,
+      "spearman_vs_words": -0.0679,
+      "documents": 3200
+    }
+  ],
+  "length_profile": [
+    {
+      "words_low": 53,
+      "words_high": 271,
+      "documents": 807,
+      "human_mean": 0.4831,
+      "ai_mean": 0.4628,
+      "auc": 0.3984
+    },
+    {
+      "words_low": 271,
+      "words_high": 342,
+      "documents": 807,
+      "human_mean": 0.4525,
+      "ai_mean": 0.4329,
+      "auc": 0.3785
+    },
+    {
+      "words_low": 342,
+      "words_high": 434,
+      "documents": 809,
+      "human_mean": 0.4362,
+      "ai_mean": 0.4055,
+      "auc": 0.3073
+    },
+    {
+      "words_low": 434,
+      "words_high": 1447,
+      "documents": 801,
+      "human_mean": 0.4129,
+      "ai_mean": 0.3959,
+      "auc": 0.4531
+    }
+  ],
+  "length_matched_400_520": {
+    "words_low": 400,
+    "words_high": 520,
+    "documents": 652,
+    "human_mean": 0.428,
+    "ai_mean": 0.3927,
+    "auc": 0.3197
+  },
+  "proxy_check": {
+    "compressed_bytes_vs_word_length_spearman": 0.432,
+    "note": "compressed_bytes_per_100_words looks strong overall but is largely a word-length reading; the shipped dense block already contains one"
+  },
+  "stacked": {
+    "ensemble_auc": 0.9613,
+    "ensemble_plus_compression_auc": 0.9645,
+    "cv_auc": 0.9636,
+    "features_added": [
+      "zlib_ratio",
+      "zlib_ratio_level9",
+      "gzip_ratio",
+      "zlib_prefix_ratio",
+      "entropy_bits_per_byte",
+      "compressed_bytes_per_100_words"
+    ],
+    "note": "cv_auc is out-of-fold; ensemble_plus_compression_auc is the optimistic in-sample fit"
+  },
+  "verdict": "real but small: AI text compresses better in every length band, yet the effect is far below the ensemble and adds little when fitted on held-out data",
+  "skipped_documents": 0
+}

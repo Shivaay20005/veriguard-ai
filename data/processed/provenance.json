@@ -1,0 +1,57 @@
+{
+  "built_at": "2026-11-14T19:50:24+00:00",
+  "per_class_cap": 8000,
+  "essay": {
+    "total_available": 53861,
+    "balanced_rows": 16000,
+    "human": 8000,
+    "ai": 8000,
+    "sources": [
+      {
+        "file": "train_essays.csv",
+        "rows_used": 1378,
+        "human": 1375,
+        "ai": 3
+      },
+      {
+        "file": "daigt_external.csv",
+        "rows_used": 44863,
+        "human": 27370,
+        "ai": 17493
+      },
+      {
+        "file": "daigt_v4_magic.csv",
+        "rows_used": 8306,
+        "human": 0,
+        "ai": 8306
+      },
+      {
+        "file": "modern_llm_2026.csv",
+        "rows_used": 696,
+        "human": 640,
+        "ai": 56
+      }
+    ]
+  },
+  "code": {
+    "total_available": 7224,
+    "balanced_rows": 7224,
+    "human": 4455,
+    "ai": 2769,
+    "sources": [
+      {
+        "file": "aig_codeset.csv",
+        "rows_used": 7224,
+        "human": 4455,
+        "ai": 2769
+      }
+    ]
+  },
+  "raw_sources": {
+    "train_essays.csv": "https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_essays.csv",
+    "daigt_external.csv": "https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_v2_drcat_02.csv",
+    "daigt_v4_magic.csv": "https://huggingface.co/datasets/ramensoft/daigt_v4/resolve/main/daigt_magic_generations.csv",
+    "aig_codeset.csv": "https://huggingface.co/datasets/basakdemirok/AIGCodeSet"
+  },
+  "note": "All rows are real public research data. No synthetic samples are generated."
+}

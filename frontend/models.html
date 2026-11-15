@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#F3EFE5" id="meta-theme-color" />
+<meta name="description" content="The full record behind VeriGuard AI: the public corpora it learned from, the five models that vote, the training settings, and the held-out numbers they earn." />
+<title>Models &amp; data — what VeriGuard AI is built from</title>
+<script>
+  /* Apply the saved theme before first paint. No flash of the wrong palette. */
+  (function () {
+    try {
+      var themes = ["paper", "studio", "night", "bloom"];
+      var saved = localStorage.getItem("veriguard-theme");
+      var theme = themes.indexOf(saved) >= 0
+        ? saved
+        : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "paper");
+      document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) { /* storage blocked: the default in the tag is fine */ }
+  })();
+</script>
+<link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="styles.css?v=2026-11-15e" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to the record</a>
+<div class="grain" aria-hidden="true"></div>
+<span class="spine" aria-hidden="true">VeriGuard · Model record · v2.0</span>
+
+<header class="masthead">
+  <div class="topbar">
+    <a class="brand" href="index.html" aria-label="VeriGuard AI — back to the checker">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="26" height="26" fill="none">
+          <path d="M7 6.5 20 33 33 6.5" stroke="currentColor" stroke-width="3.4" />
+        </svg>
+      </span>
+      <span class="brand-word">VeriGuard <em>AI</em></span>
+    </a>
+
+    <div class="topbar-right">
+      <a class="topbar-link" href="index.html"><span aria-hidden="true">←</span> Back to the checker</a>
+
+      <div class="theme-switch" role="radiogroup" aria-label="Colour theme">
+        <span class="theme-switch-label">Theme</span>
+        <button class="theme-btn" data-theme-choice="paper" role="radio" aria-checked="true" title="Paper — warm editorial">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Paper</span>
+        </button>
+        <button class="theme-btn" data-theme-choice="studio" role="radio" aria-checked="false" title="Studio — clean and modern">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Studio</span>
+        </button>
+        <button class="theme-btn" data-theme-choice="night" role="radio" aria-checked="false" title="Night — dark and low-glare">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Night</span>
+        </button>
+        <button class="theme-btn" data-theme-choice="bloom" role="radio" aria-checked="false" title="Bloom — soft rose">
+          <span class="theme-dot" aria-hidden="true"></span>
+          <span class="theme-name">Bloom</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero hero-record">
+    <p class="eyebrow">Model record · plate 02</p>
+    <h1>What the score<br /><em>is built from</em></h1>
+    <p class="lede">
+      The full record behind the checker: the public corpora it learned from, the five
+      models that vote, the settings they were trained with, and the numbers they earn
+      on text they have never seen.
+    </p>
+    <p class="hero-note">Trained 14 November 2026 · every figure here is read from the run's own report</p>
+  </div>
+</header>
+
+<main class="layout record-layout" id="main">
+
+  <aside class="record-rail" aria-label="Contents and run record">
+    <p class="rail-label">Contents</p>
+    <nav aria-label="Sections on this page">
+      <ol class="rail-list">
+        <li><a href="#data"><span class="rail-num">01</span> Training data</a></li>
+        <li><a href="#models"><span class="rail-num">02</span> The five models</a></li>
+        <li><a href="#training"><span class="rail-num">03</span> How training works</a></li>
+        <li><a href="#results"><span class="rail-num">04</span> Held-out results</a></li>
+        <li><a href="#limits"><span class="rail-num">05</span> Limits</a></li>
+      </ol>
+    </nav>
+
+    <div class="rail-card">
+      <p class="rail-card-label">Run record</p>
+      <dl class="rail-facts">
+        <div><dt>Seed</dt><dd>42</dd></div>
+        <div><dt>Split</dt><dd>80 / 20</dd></div>
+        <div><dt>Full run</dt><dd>405.6 s</dd></div>
+        <div><dt>Report</dt><dd>14 Nov 2026</dd></div>
+      </dl>
+      <p class="rail-card-note">One machine, no cloud training, no third-party AI.</p>
+    </div>
+  </aside>
+
+  <div class="record-body">
+
+    <!-- ───────────────────────── 01 · training data ───────────────────────── -->
+    <section class="record-section" id="data" aria-labelledby="data-title">
+      <header class="section-head">
+        <span class="section-num" aria-hidden="true">01</span>
+        <div>
+          <h2 id="data-title">Training data</h2>
+          <p class="section-sub">Four public essay corpora and one code corpus. Real rows only —
+          nothing was generated to train the models.</p>
+        </div>
+      </header>
+
+      <div class="section-body">
+        <div class="stat-strip">
+          <div class="stat">
+            <span class="stat-val">16,000</span>
+            <span class="stat-label">essays trained on<br />8,000 human · 8,000 AI</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val">7,224</span>
+            <span class="stat-label">code files<br />4,455 human · 2,769 AI</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val">5</span>
+            <span class="stat-label">public corpora<br />0 synthetic rows</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val">4,645</span>
+            <span class="stat-label">documents held out<br />never seen in training</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table record-table">
+            <caption class="visually-hidden">Raw corpora used for training, with row counts and sources</caption>
+            <thead>
+              <tr>
+                <th scope="col">Raw file</th>
+                <th scope="col">Used for</th>
+                <th scope="col">Rows read</th>
+                <th scope="col">Human</th>
+                <th scope="col">AI</th>
+                <th scope="col">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>train_essays.csv</code></td>
+                <td>Essays</td>
+                <td class="num">1,378</td>
+                <td class="num">1,375</td>
+                <td class="num">3</td>
+                <td class="src"><a href="https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_essays.csv" rel="noopener">Kaggle DAIGT mirror</a></td>
+              </tr>
+              <tr>
+                <td><code>daigt_external.csv</code></td>
+                <td>Essays</td>
+                <td class="num">44,863</td>
+                <td class="num">27,370</td>
+                <td class="num">17,493</td>
+                <td class="src"><a href="https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_v2_drcat_02.csv" rel="noopener">DAIGT v2 · PERSUADE + Llama / Mistral / Falcon</a></td>
+              </tr>
+              <tr>
+                <td><code>daigt_v4_magic.csv</code></td>
+                <td>Essays</td>
+                <td class="num">8,306</td>
+                <td class="num">0</td>
+                <td class="num">8,306</td>
+                <td class="src"><a href="https://huggingface.co/datasets/ramensoft/daigt_v4" rel="noopener">DAIGT v4 magic · Hugging Face</a></td>
+              </tr>
+              <tr>
+                <td><code>modern_llm_2026.csv</code></td>
+                <td>Essays</td>
+                <td class="num">696</td>
+                <td class="num">640</td>
+                <td class="num">56</td>
+                <td class="src"><a href="https://huggingface.co/datasets/textsightai/ai-text-detection-benchmark-2026" rel="noopener">2026 benchmark · Hugging Face</a></td>
+              </tr>
+              <tr>
+                <td><code>aig_codeset.csv</code></td>
+                <td>Code</td>
+                <td class="num">7,224</td>
+                <td class="num">4,455</td>
+                <td class="num">2,769</td>
+                <td class="src"><a href="https://huggingface.co/datasets/basakdemirok/AIGCodeSet" rel="noopener">AIGCodeSet · Codeforces + Gemini / GPT</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="section-note">
+          Duplicates across files are removed before balancing, so the file counts add up to
+          more than the <strong>53,861 unique</strong> essay records that survive. The essay
+          half is then capped at 8,000 rows per class and split 80 / 20. Code keeps its
+          natural 4,455 / 2,769 balance because the AI class ends at 2,769. Two of the essay
+          sources grant no redistribution right, so the training CSVs stay local and are not
+          republished.
+        </p>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 02 · the five models ───────────────────────── -->
+    <section class="record-section" id="models" aria-labelledby="models-title">
+      <header class="section-head">
+        <span class="section-num" aria-hidden="true">02</span>
+        <div>
+          <h2 id="models-title">The five models</h2>
+          <p class="section-sub">Five classifiers read the same text in different ways, then
+          vote. Here is what each one actually does, in plain words.</p>
+        </div>
+      </header>
+
+      <div class="section-body">
+        <ol class="model-list">
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Linear model <span class="model-tag">logistic regression</span></h3>
+              <p>Fits one weighted boundary between human and AI writing. Every word and
+              measurement nudges the same line. It is the strongest of the five on both
+              essays and code.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 91.3 percent, code 71.6 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:91.3%"></span></span>
+                <span class="bar-val">91.3%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:71.6%"></span></span>
+                <span class="bar-val">71.6%</span>
+              </div>
+            </div>
+          </li>
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Naive Bayes <span class="model-tag">multinomial</span></h3>
+              <p>Counts how often each word and phrase appears and treats every count as
+              separate evidence. Very fast, and careful before it calls something AI — it
+              misses more AI text than the linear model does.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 88.3 percent, code 71.5 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:88.3%"></span></span>
+                <span class="bar-val">88.3%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:71.5%"></span></span>
+                <span class="bar-val">71.5%</span>
+              </div>
+            </div>
+          </li>
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Nearest neighbours <span class="model-tag">k-NN, cosine</span></h3>
+              <p>Finds the closest texts it has already seen and lets them vote. Strong on
+              essays, weaker on code, where two correct solutions can look almost identical.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 87.3 percent, code 60.6 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:87.3%"></span></span>
+                <span class="bar-val">87.3%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:60.6%"></span></span>
+                <span class="bar-val">60.6%</span>
+              </div>
+            </div>
+          </li>
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Decision tree <span class="model-tag">recursive splits</span></h3>
+              <p>A chain of yes / no questions about the most telling measurements. Easy to
+              read, but it memorises quickly, so its depth is capped.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 86.4 percent, code 65.1 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:86.4%"></span></span>
+                <span class="bar-val">86.4%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:65.1%"></span></span>
+                <span class="bar-val">65.1%</span>
+              </div>
+            </div>
+          </li>
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Gaussian Bayes <span class="model-tag">bell-curve assumption</span></h3>
+              <p>Assumes each measurement follows a bell curve for human text and another for
+              AI text. The simplest view of the data, and the least accurate of the five.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 78.7 percent, code 63.9 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:78.7%"></span></span>
+                <span class="bar-val">78.7%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:63.9%"></span></span>
+                <span class="bar-val">63.9%</span>
+              </div>
+            </div>
+          </li>
+
+        </ol>
+        <p class="section-note">Ordered by essay accuracy. Bars show accuracy on held-out
+        text; the full metric table is in <a class="inline-link" href="#results">§04</a>.
+        The combined score is a weighted vote, so the weakest model cannot decide a result
+        on its own.</p>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 03 · how training works ───────────────────────── -->
+    <section class="record-section" id="training" aria-labelledby="training-title">
+      <header class="section-head">
+        <span class="section-num" aria-hidden="true">03</span>
+        <div>
+          <h2 id="training-title">How training works</h2>
+          <p class="section-sub">Five steps from raw public text to the score you see. The
+          held-out fifth stays untouched until the very end.</p>
+        </div>
+      </header>
+
+      <div class="section-body">
+        <ol class="how-steps">
+          <li>
+            <span class="how-num" aria-hidden="true">1</span>
+            <div>
+              <h3>Label every row</h3>
+              <p><code>0</code> means human, <code>1</code> means AI. The label comes with the
+              corpus; nothing is relabelled by hand.</p>
+            </div>
+          </li>
+          <li>
+            <span class="how-num" aria-hidden="true">2</span>
+            <div>
+              <h3>Clean, de-duplicate, and split</h3>
+              <p>80% practice, 20% test, stratified by class, seed 42. The held-out fifth
+              is opened once, at the end, and never used to choose a model.</p>
+            </div>
+          </li>
+          <li>
+            <span class="how-num" aria-hidden="true">3</span>
+            <div>
+              <h3>Measure the writing</h3>
+              <p>Essays: 16 writing measurements plus word and phrase frequencies. Code:
+              4 line statistics plus word and character fragments — no parser, so Java and
+              C++ travel the same path as Python.</p>
+            </div>
+          </li>
+          <li>
+            <span class="how-num" aria-hidden="true">4</span>
+            <div>
+              <h3>Keep only what separates the classes</h3>
+              <p>A chi-square test keeps 400 essay terms and 1,200 code terms. Rare-word
+              noise is dropped before any model sees it.</p>
+            </div>
+          </li>
+          <li>
+            <span class="how-num" aria-hidden="true">5</span>
+            <div>
+              <h3>Fit five models and combine their votes</h3>
+              <p>Each vote is weighted by that model's held-out F1, with a small floor so no
+              single model can dominate. Then the score is placed in a band.</p>
+            </div>
+          </li>
+        </ol>
+
+        <dl class="spec-list">
+          <div><dt>Split</dt><dd>80 / 20, stratified, seed 42</dd></div>
+          <div><dt>Essay features</dt><dd>16 stylometric measurements + 400 chi-square terms</dd></div>
+          <div><dt>Code features</dt><dd>4 line statistics + 1,200 word &amp; character terms</dd></div>
+          <div><dt>Ensemble weight</dt><dd>held-out F1, floor 0.05</dd></div>
+          <div><dt>Human band</dt><dd>below 0.65</dd></div>
+          <div><dt>Uncertain band</dt><dd>0.65 to 0.80</dd></div>
+          <div><dt>AI band</dt><dd>0.80 and above</dd></div>
+          <div><dt>Full run</dt><dd>405.6 seconds on the build machine</dd></div>
+        </dl>
+
+        <div class="callout">
+          <h3>The call is deliberately conservative</h3>
+          <p>At the 0.80 line, <strong>0.38%</strong> of held-out human essays and
+          <strong>0.22%</strong> of held-out human code files are wrongly flagged. The price
+          is recall: the essay ensemble catches <strong>66.7%</strong> of AI essays, and the
+          code ensemble only <strong>15.5%</strong> of AI code. The trade is stated here
+          rather than buried — code is a screening signal, not a verdict.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 04 · held-out results ───────────────────────── -->
+    <section class="record-section" id="results" aria-labelledby="results-title">
+      <header class="section-head">
+        <span class="section-num" aria-hidden="true">04</span>
+        <div>
+          <h2 id="results-title">Held-out results</h2>
+          <p class="section-sub">Every model, measured once on text it never saw. F1 balances
+          missed AI text against false accusations; the winner is chosen by F1, not accuracy.</p>
+        </div>
+      </header>
+
+      <div class="section-body">
+        <div class="table-wrap">
+          <table class="data-table record-table">
+            <caption class="visually-hidden">Accuracy and F1 of all five models on held-out essays and code</caption>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Essay accuracy</th>
+                <th scope="col">Essay F1</th>
+                <th scope="col">Code accuracy</th>
+                <th scope="col">Code F1</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="best-row">
+                <td><strong>Linear model</strong> <span class="best-tag">best</span></td>
+                <td class="num">91.3%</td>
+                <td class="num">0.910</td>
+                <td class="num">71.6%</td>
+                <td class="num">0.650</td>
+              </tr>
+              <tr>
+                <td>Naive Bayes</td>
+                <td class="num">88.3%</td>
+                <td class="num">0.873</td>
+                <td class="num">71.5%</td>
+                <td class="num">0.542</td>
+              </tr>
+              <tr>
+                <td>Nearest neighbours</td>
+                <td class="num">87.3%</td>
+                <td class="num">0.870</td>
+                <td class="num">60.6%</td>
+                <td class="num">0.499</td>
+              </tr>
+              <tr>
+                <td>Decision tree</td>
+                <td class="num">86.4%</td>
+                <td class="num">0.859</td>
+                <td class="num">65.1%</td>
+                <td class="num">0.540</td>
+              </tr>
+              <tr>
+                <td>Gaussian Bayes</td>
+                <td class="num">78.7%</td>
+                <td class="num">0.777</td>
+                <td class="num">63.9%</td>
+                <td class="num">0.336</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="section-note">Test sets: <strong>3,200 essays</strong> and
+        <strong>1,445 code files</strong>. No projection, no re-tuning on the test split.
+        Code accuracy is lower on purpose — four line statistics and token frequencies are a
+        thin view of a program, and the human half of the corpus is competitive code that is
+        already highly templated.</p>
+      </div>
+    </section>
+
+    <!-- ───────────────────────── 05 · limits ───────────────────────── -->
+    <section class="record-section" id="limits" aria-labelledby="limits-title">
+      <header class="section-head">
+        <span class="section-num" aria-hidden="true">05</span>
+        <div>
+          <h2 id="limits-title">Limits</h2>
+          <p class="section-sub">The honest failure modes. These are properties of the method,
+          not bugs waiting for a patch.</p>
+        </div>
+      </header>
+
+      <div class="section-body">
+        <ul class="limit-list">
+          <li><strong>English essays and competitive code.</strong> Other genres — lab reports,
+          legal text, enterprise Java — drift outside the measured range.</li>
+          <li><strong>Style is not authorship.</strong> A human writing in a formal, Latinate
+          register can look machine-shaped, and an AI told to write plainly may not.</li>
+          <li><strong>Paraphrasing can defeat it.</strong> Rewriting through a second model is
+          a known weakness of this whole class of detector.</li>
+          <li><strong>Short prose is refused.</strong> Under 30 words the tool says so instead
+          of printing a confident-looking number.</li>
+          <li><strong>Code is a screening signal.</strong> At the 0.80 line it catches 15.5% of
+          AI code. It will let most machine-written code through.</li>
+          <li><strong>Use it for triage, not punishment.</strong> A person should review the
+          work before any academic action.</li>
+        </ul>
+
+        <p class="source-line">
+          Source of every number: <code>models/evaluation_report.json</code>, generated
+          14 Nov 2026 22:17 UTC. Run record and rejected ideas:
+          <code>README.md</code> §8–§10.
+        </p>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer class="colophon">
+  <div class="colophon-rule" aria-hidden="true"></div>
+  <div class="colophon-grid">
+    <div>
+      <h2>About this record</h2>
+      <p>Read from the trained artifacts, not retyped. The checker runs on this machine;
+      no tracking, no ads, and nothing sent to a third-party AI.</p>
+      <p class="colophon-links"><a href="index.html">Back to the checker</a>
+      <span aria-hidden="true">·</span> <a href="#data">Top of the record</a></p>
+    </div>
+    <div>
+      <h2>What it can't do</h2>
+      <p><strong>A score is a clue, not proof of misconduct.</strong> New models,
+      paraphrasing, and short texts can all break a detector. A person should review the
+      work before any academic action.</p>
+    </div>
+  </div>
+  <p class="colophon-foot">
+    <span>VeriGuard AI · model record</span>
+    <span>v2.0 · 2026</span>
+  </p>
+</footer>
+
+<script src="models.js?v=2026-11-15e"></script>
+</body>
+</html>

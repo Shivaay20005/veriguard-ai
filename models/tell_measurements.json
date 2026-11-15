@@ -1,0 +1,345 @@
+{
+  "generated_at": "2026-11-14T23:07:50+00:00",
+  "source": "https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing",
+  "split": {
+    "documents": 3200,
+    "test_size": 0.2,
+    "random_state": 42
+  },
+  "baseline_ensemble": {
+    "fpr": 1.81,
+    "recall_at_80": 66.69
+  },
+  "univariate_auc": [
+    {
+      "signal": "human:qualifiers",
+      "auc": 0.3444,
+      "human_mean": 0.7588,
+      "ai_mean": 0.1856,
+      "orientation": "human",
+      "separation": 0.3111
+    },
+    {
+      "signal": "qualifier_density",
+      "auc": 0.3513,
+      "human_mean": 0.184,
+      "ai_mean": 0.0595,
+      "orientation": "human",
+      "separation": 0.2974
+    },
+    {
+      "signal": "rule_of_three_density",
+      "auc": 0.6291,
+      "human_mean": 0.0254,
+      "ai_mean": 0.0643,
+      "orientation": "ai",
+      "separation": 0.2582
+    },
+    {
+      "signal": "ai_vocab_2024_density",
+      "auc": 0.5558,
+      "human_mean": 0.0043,
+      "ai_mean": 0.0498,
+      "orientation": "ai",
+      "separation": 0.1115
+    },
+    {
+      "signal": "ai_vocab_2023_density",
+      "auc": 0.54,
+      "human_mean": 0.0031,
+      "ai_mean": 0.034,
+      "orientation": "ai",
+      "separation": 0.08
+    },
+    {
+      "signal": "participial_tail_density",
+      "auc": 0.5322,
+      "human_mean": 0.0017,
+      "ai_mean": 0.007,
+      "orientation": "ai",
+      "separation": 0.0644
+    },
+    {
+      "signal": "human:plain_verbs",
+      "auc": 0.4678,
+      "human_mean": 0.5619,
+      "ai_mean": 0.3956,
+      "orientation": "human",
+      "separation": 0.0643
+    },
+    {
+      "signal": "human:wordy",
+      "auc": 0.4679,
+      "human_mean": 0.2494,
+      "ai_mean": 0.1594,
+      "orientation": "human",
+      "separation": 0.0643
+    },
+    {
+      "signal": "plain_verb_ratio",
+      "auc": 0.468,
+      "human_mean": 0.2237,
+      "ai_mean": 0.16,
+      "orientation": "human",
+      "separation": 0.0641
+    },
+    {
+      "signal": "human:simple_copula",
+      "auc": 0.4716,
+      "human_mean": 0.1512,
+      "ai_mean": 0.0944,
+      "orientation": "human",
+      "separation": 0.0569
+    },
+    {
+      "signal": "simple_copula_density",
+      "auc": 0.4729,
+      "human_mean": 0.0364,
+      "ai_mean": 0.0269,
+      "orientation": "human",
+      "separation": 0.0543
+    },
+    {
+      "signal": "wordy_construction_density",
+      "auc": 0.4731,
+      "human_mean": 0.0545,
+      "ai_mean": 0.0523,
+      "orientation": "human",
+      "separation": 0.0537
+    },
+    {
+      "signal": "formulaic_framing_density",
+      "auc": 0.5176,
+      "human_mean": 0.0145,
+      "ai_mean": 0.0314,
+      "orientation": "ai",
+      "separation": 0.0353
+    },
+    {
+      "signal": "ai_vocab_2026_density",
+      "auc": 0.5173,
+      "human_mean": 0.001,
+      "ai_mean": 0.0135,
+      "orientation": "ai",
+      "separation": 0.0345
+    },
+    {
+      "signal": "negative_parallelism_density",
+      "auc": 0.5136,
+      "human_mean": 0.0889,
+      "ai_mean": 0.1367,
+      "orientation": "ai",
+      "separation": 0.0272
+    },
+    {
+      "signal": "copula_avoidance_ratio",
+      "auc": 0.5119,
+      "human_mean": 0.0007,
+      "ai_mean": 0.0053,
+      "orientation": "ai",
+      "separation": 0.0239
+    },
+    {
+      "signal": "ai_vocab_2025_density",
+      "auc": 0.511,
+      "human_mean": 0.0014,
+      "ai_mean": 0.0102,
+      "orientation": "ai",
+      "separation": 0.0219
+    },
+    {
+      "signal": "vague_attribution_density",
+      "auc": 0.5105,
+      "human_mean": 0.0043,
+      "ai_mean": 0.0128,
+      "orientation": "ai",
+      "separation": 0.021
+    },
+    {
+      "signal": "human:superlatives",
+      "auc": 0.5098,
+      "human_mean": 0.0706,
+      "ai_mean": 0.0963,
+      "orientation": "ai",
+      "separation": 0.0196
+    },
+    {
+      "signal": "em_dash_density",
+      "auc": 0.504,
+      "human_mean": 0.0284,
+      "ai_mean": 0.0179,
+      "orientation": "ai",
+      "separation": 0.008
+    },
+    {
+      "signal": "abstract_landscape_density",
+      "auc": 0.5003,
+      "human_mean": 0.0,
+      "ai_mean": 0.0002,
+      "orientation": "ai",
+      "separation": 0.0006
+    }
+  ],
+  "stacked": {
+    "ensemble_auc": 0.9613,
+    "ensemble_plus_tells_auc": 0.9616,
+    "note": "fitted and scored on the held-out split; optimistic upper bound"
+  },
+  "relief": {
+    "config": {
+      "full_at_per_100": 2.0,
+      "max_relative": 0.4,
+      "max_absolute": 0.05
+    },
+    "operating": {
+      "max_relative": 0.4,
+      "max_absolute": 0.05,
+      "fpr": 1.56,
+      "recall_at_80": 66.69,
+      "rescued_humans": 4,
+      "demoted_ai": 24,
+      "mean_drop_points": 0.912
+    },
+    "sweep": [
+      {
+        "max_relative": 0.2,
+        "max_absolute": 0.03,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 13,
+        "mean_drop_points": 0.489
+      },
+      {
+        "max_relative": 0.2,
+        "max_absolute": 0.05,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 18,
+        "mean_drop_points": 0.565
+      },
+      {
+        "max_relative": 0.2,
+        "max_absolute": 0.08,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 23,
+        "mean_drop_points": 0.612
+      },
+      {
+        "max_relative": 0.3,
+        "max_absolute": 0.03,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 13,
+        "mean_drop_points": 0.618
+      },
+      {
+        "max_relative": 0.3,
+        "max_absolute": 0.05,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 20,
+        "mean_drop_points": 0.759
+      },
+      {
+        "max_relative": 0.3,
+        "max_absolute": 0.08,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 28,
+        "mean_drop_points": 0.859
+      },
+      {
+        "max_relative": 0.4,
+        "max_absolute": 0.03,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 14,
+        "mean_drop_points": 0.709
+      },
+      {
+        "max_relative": 0.4,
+        "max_absolute": 0.05,
+        "fpr": 1.56,
+        "recall_at_80": 66.69,
+        "rescued_humans": 4,
+        "demoted_ai": 24,
+        "mean_drop_points": 0.912
+      },
+      {
+        "max_relative": 0.4,
+        "max_absolute": 0.08,
+        "fpr": 1.5,
+        "recall_at_80": 66.69,
+        "rescued_humans": 5,
+        "demoted_ai": 32,
+        "mean_drop_points": 1.069
+      },
+      {
+        "max_relative": 0.5,
+        "max_absolute": 0.03,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 14,
+        "mean_drop_points": 0.777
+      },
+      {
+        "max_relative": 0.5,
+        "max_absolute": 0.05,
+        "fpr": 1.56,
+        "recall_at_80": 66.69,
+        "rescued_humans": 4,
+        "demoted_ai": 24,
+        "mean_drop_points": 1.031
+      },
+      {
+        "max_relative": 0.5,
+        "max_absolute": 0.08,
+        "fpr": 1.5,
+        "recall_at_80": 66.69,
+        "rescued_humans": 5,
+        "demoted_ai": 35,
+        "mean_drop_points": 1.249
+      },
+      {
+        "max_relative": 0.6,
+        "max_absolute": 0.03,
+        "fpr": 1.62,
+        "recall_at_80": 66.69,
+        "rescued_humans": 3,
+        "demoted_ai": 14,
+        "mean_drop_points": 0.83
+      },
+      {
+        "max_relative": 0.6,
+        "max_absolute": 0.05,
+        "fpr": 1.56,
+        "recall_at_80": 66.69,
+        "rescued_humans": 4,
+        "demoted_ai": 25,
+        "mean_drop_points": 1.126
+      },
+      {
+        "max_relative": 0.6,
+        "max_absolute": 0.08,
+        "fpr": 1.5,
+        "recall_at_80": 66.69,
+        "rescued_humans": 5,
+        "demoted_ai": 40,
+        "mean_drop_points": 1.404
+      }
+    ],
+    "amber_false_positives": 23,
+    "amber_ai_documents": 183,
+    "artifacts_in_corpus": 115,
+    "note": "gate: score below the high band, zero paste artifacts"
+  }
+}

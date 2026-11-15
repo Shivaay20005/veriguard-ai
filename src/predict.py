@@ -1,0 +1,918 @@
+"""Inference engine.
+
+Loads the trained bundles once, then answers: how AI-like is this submission,
+which model said what, and which sentences (or lines) gave it away.
+
+No projection: each classifier reads the representation it was trained on, and the
+per-feature attribution comes straight from the logistic head over the scaled
+stylometric block.
+
+CLI:
+    python src/predict.py --demo essay
+    python src/predict.py --file path/to/essay.txt
+    python src/predict.py --text "..." --mode code --json
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import sys
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+import joblib
+import numpy as np
+
+if __package__ in (None, ""):  # allow `python src/predict.py`
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    _sys.path.insert(0, str(_Path(__file__).resolve().parent.parent))
+
+from src import config as C
+from src.ai_tells import artifact_flags, human_signals, surface_tells
+from src.code_features import dense_features as code_dense
+from src.code_features import line_units
+from src.code_tells import code_signals, code_surface_tells
+from src.compression import compression_metrics
+from src.essay_features import buzzword_hits, dense_features as essay_dense, split_sentences
+from src.forensics import forensic_signals, forensic_tells
+from src.provenance import invisible_scan
+from src.formulaic import apply_override, formulaic_signals, strip_line_markers
+from src.parser import extract_text_from_path
+from src.router import resolve_mode
+
+REASON_TEXT = {
+    "ai_buzzword_score": "LLM buzzword density",
+    "burstiness_std": "uniform sentence rhythm (low burstiness)",
+    "type_token_ratio": "low lexical diversity",
+    "hapax_legomena_ratio": "few one-off word choices",
+    "avg_sentence_length": "long, evenly sized sentences",
+    "sentence_count": "unusual sentence count",
+    "avg_word_length": "polysyllabic vocabulary",
+    "punctuation_density": "regular punctuation spacing",
+    "avg_syllables_per_word": "heavier syllables per word",
+    "polysyllable_ratio": "dense polysyllabic vocabulary",
+    "flesch_reading_ease": "lower readability score",
+    "function_word_ratio": "thin grammatical scaffolding",
+    "pronoun_ratio": "sparse pronoun reference",
+    "auxiliary_ratio": "few auxiliaries carrying tense",
+    "coord_conjunction_ratio": "conjunction-driven clause linking",
+    "preposition_ratio": "prepositional phrasing",
+    "comment_to_code_ratio": "comment-heavy structure",
+    "avg_line_length": "long horizontal lines",
+    "blank_line_ratio": "uniform blank-line spacing",
+    "indentation_consistency": "rigid indent alignment",
+}
+
+
+def _sigmoid(x: float) -> float:
+    return float(1.0 / (1.0 + np.exp(-np.clip(x, -30, 30))))
+
+
+def _logit(p: float) -> float:
+    p = float(np.clip(p, 1e-4, 1 - 1e-4))
+    return float(np.log(p / (1 - p)))
+
+
+def _band(prob: float) -> dict:
+    """Decision bands, not probability buckets.
+
+    The model's raw P(AI) is shown unchanged next to this label. The band is a
+    precision-favouring operating point chosen because a false accusation costs
+    more than a missed flag: below 0.65 the case is not called, 0.65-0.80 is
+    explicitly uncertain, and only 0.80+ is called high AI probability.
+    """
+    if prob < C.VERDICT_THRESHOLDS["human_max"]:
+        return {"label": "LIKELY HUMAN", "risk": "low", "color": "emerald"}
+    if prob < C.VERDICT_THRESHOLDS["ai_min"]:
+        return {"label": "MIXED / UNCERTAIN", "risk": "medium", "color": "amber"}
+    return {"label": "HIGH AI PROBABILITY", "risk": "high", "color": "crimson"}
+
+
+class Analyzer:
+    """Holds the fitted artifacts for both modalities."""
+
+    def __init__(self, models_dir: Path | None = None) -> None:
+        self.models_dir = Path(models_dir) if models_dir else C.MODELS_DIR
+        self.bundles: dict[str, dict] = {}
+        self.report: dict = {}
+        self.load_errors: list[str] = []
+
+    # ------------------------------------------------------------------- loading
+    def load(self) -> "Analyzer":
+        if not C.EVAL_REPORT.exists():
+            self.load_errors.append("evaluation_report.json missing — run `python src/train.py`")
+            return self
+        self.report = json.loads(C.EVAL_REPORT.read_text(encoding="utf-8"))
+        for prefix in ("essay", "code"):
+            try:
+                self.bundles[prefix] = {
+                    "featurizer": joblib.load(self.models_dir / f"{prefix}_featurizer.pkl"),
+                    "models": joblib.load(self.models_dir / f"{prefix}_models.pkl"),
+                    "meta": joblib.load(self.models_dir / f"{prefix}_meta.pkl"),
+                }
+            except FileNotFoundError as exc:
+                self.load_errors.append(str(exc))
+        return self
+
+    @property
+    def ready(self) -> bool:
+        return len(self.bundles) == 2
+
+    # ---------------------------------------------------------------- internals
+    def _views(self, prefix: str, text: str) -> dict[str, object]:
+        bundle = self.bundles[prefix]
+        feat = bundle["featurizer"]
+        return {
+            "dense": feat.transform_dense([text]),
+            "tfidf": feat.transform_tfidf([text]),
+            "hybrid": feat.transform_hybrid([text]),
+        }
+
+    @staticmethod
+    def _model_metrics(report_block: dict) -> dict[str, dict]:
+        return {m["key"]: m for m in report_block.get("models", [])}
+
+    def _dense_attribution(self, prefix: str, dense_row: np.ndarray, names: list[str]) -> list[dict]:
+        """Linear attribution from the logistic head over the stylometric block."""
+        bundle = self.bundles[prefix]
+        model = bundle["models"].get("logreg")
+        meta = bundle["meta"]
+        human_means = meta["class_means"].get("human", {})
+        ai_means = meta["class_means"].get("ai", {})
+
+        coef = np.zeros(len(names))
+        if model is not None and hasattr(model, "coef_"):
+            coef = np.asarray(model.coef_[0][: len(names)], dtype=float)
+
+        scaled = dense_row[0]
+        contributions = coef * scaled
+        denom = np.abs(contributions).sum() or 1.0
+
+        out = []
+        for i, name in enumerate(names):
+            value = float(dense_row[0, i])
+            contribution = float(contributions[i])
+            out.append(
+                {
+                    "key": name,
+                    "label": C.FEATURE_LABELS.get(name, name),
+                    "value": round(value, 4),
+                    "human_mean": round(float(human_means.get(name, 0.0)), 4),
+                    "ai_mean": round(float(ai_means.get(name, 0.0)), 4),
+                    "contribution": round(contribution, 4),
+                    "share": round(abs(contribution) / denom, 4),
+                    "direction": "ai" if contribution >= 0 else "human",
+                    "reason": REASON_TEXT.get(name, name),
+                }
+            )
+        out.sort(key=lambda r: -r["share"])
+        return out
+
+    # -------------------------------------------------------------- segment scan
+    def _segment_scores(self, prefix: str, text: str, document_prob: float | None = None) -> list[dict]:
+        bundle = self.bundles[prefix]
+        feat = bundle["featurizer"]
+        model = bundle["models"].get("logreg")
+        names = bundle["meta"]["dense_features"]
+        dense_dim = len(names)
+        coef = np.zeros(dense_dim)
+        intercept = 0.0
+        if model is not None and hasattr(model, "coef_"):
+            coef = np.asarray(model.coef_[0][:dense_dim], dtype=float)
+            intercept = float(model.intercept_[0])
+
+        segments: list[dict] = []
+
+        if prefix == "essay":
+            sentences = split_sentences(text)[:80]
+            for i, sentence in enumerate(sentences):
+                hits = buzzword_hits(sentence)
+                if len(sentence.split()) < 5:
+                    # Two- and three-word fragments ("But honestly?") have no
+                    # reliable stylometry: type-token ratio is 1.0 and burstiness
+                    # is 0 by construction, which the dense head reads as strongly
+                    # AI. Hold them at the document probability instead of
+                    # inventing evidence.
+                    segments.append(
+                        {
+                            "index": i,
+                            "type": "sentence",
+                            "text": sentence,
+                            "ai_probability": round(document_prob if document_prob is not None else 0.5, 4),
+                            "label": self._segment_label(document_prob if document_prob is not None else 0.5),
+                            "reason": "too short for stylometric evidence",
+                            "drivers": [],
+                            "buzzwords": [h["term"] for h in hits[:3]],
+                            "neutral": True,
+                        }
+                    )
+                    continue
+                # Display keeps the original sentence (the highlighter matches
+                # offsets in the source); the features read the same sentence
+                # with its enumerator/bullet removed, so "12." is not a word.
+                feats = essay_dense(strip_line_markers(sentence))
+                row = np.array([[feats[n] for n in names]], dtype=float)
+                z = feat.scaler.transform(row)[0]
+                logit = float(z @ coef) + intercept
+                prob = _sigmoid(logit)
+                if hits:
+                    boost = min(0.22, 0.06 * sum(h["count"] for h in hits))
+                    prob = min(0.99, prob + boost)
+                drivers = self._segment_drivers(z, coef, names, hits)
+                segments.append(
+                    {
+                        "index": i,
+                        "type": "sentence",
+                        "text": sentence,
+                        "ai_probability": round(prob, 4),
+                        "label": self._segment_label(prob),
+                        "reason": self._segment_reason(drivers, hits, feats),
+                        "drivers": drivers,
+                        "buzzwords": [h["term"] for h in hits[:3]],
+                    }
+                )
+        else:
+            units = line_units(text)[:120]
+            window = 4
+            for pos, unit in enumerate(units):
+                start = max(0, pos - window)
+                end = min(len(units), pos + window + 1)
+                context = "\n".join(u["text"] for u in units[start:end])
+                feats = code_dense(context)
+                row = np.array([[feats[n] for n in names]], dtype=float)
+                z = feat.scaler.transform(row)[0]
+                logit = float(z @ coef) + intercept
+                prob = _sigmoid(logit)
+
+                line = unit["text"]
+                inline: list[str] = []
+                if any(tok in line for tok in ('"""', "'''")):
+                    prob = min(0.99, prob + 0.18)
+                    inline.append("docstring block")
+                if line.strip().startswith(("#", "//")):
+                    prob = max(0.01, prob - 0.06)
+
+                drivers = self._segment_drivers(z, coef, names, [])
+                segments.append(
+                    {
+                        "index": unit["index"],
+                        "type": "line",
+                        "text": line,
+                        "ai_probability": round(prob, 4),
+                        "label": self._segment_label(prob),
+                        "reason": self._segment_reason(drivers, [], feats) + (
+                            f" · {', '.join(inline)}" if inline else ""
+                        ),
+                        "drivers": drivers,
+                        "buzzwords": inline,
+                    }
+                )
+        if segments and document_prob is not None:
+            # The dense head is fitted on whole documents, so scoring a single
+            # sentence (or a 9-line window) runs far outside its calibration.
+            # Shift every segment logit by one constant so the mean segment logit
+            # equals the document logit: the ranking of segments is preserved, and
+            # the heatmap can never contradict the verdict it sits under.
+            eligible = [s for s in segments if not s.get("neutral")]
+            if eligible:
+                mean_logit = float(np.mean([_logit(s["ai_probability"]) for s in eligible]))
+                shift = _logit(document_prob) - mean_logit
+                for s in eligible:
+                    shifted = _sigmoid(_logit(s["ai_probability"]) + shift)
+                    s["ai_probability"] = round(shifted, 4)
+                    s["label"] = self._segment_label(shifted)
+            for s in segments:
+                if s.pop("neutral", False):
+                    s["ai_probability"] = round(document_prob, 4)
+                    s["label"] = self._segment_label(document_prob)
+        return segments
+
+    @staticmethod
+    def _segment_drivers(z, coef, names, buzz) -> list[str]:
+        contrib = z * coef
+        order = np.argsort(-np.abs(contrib))[:3]
+        out = []
+        for i in order:
+            if abs(contrib[i]) < 0.08:
+                continue
+            out.append(REASON_TEXT.get(names[i], names[i]))
+        if buzz and "LLM buzzword density" not in out:
+            out.insert(0, "LLM buzzword density")
+        return out[:3]
+
+    @staticmethod
+    def _segment_reason(drivers: list[str], buzz: list[dict], feats: dict) -> str:
+        if drivers:
+            text = " + ".join(drivers[:2])
+            if buzz:
+                words = ", ".join(f"'{h['term']}'" for h in buzz[:2])
+                text += f" ({words})"
+            return text[:160]
+        return "statistically unremarkable"
+
+    @staticmethod
+    def _segment_label(prob: float) -> str:
+        if prob >= 0.65:
+            return "ai-high"
+        if prob >= 0.45:
+            return "ai-medium"
+        return "human-safe"
+
+    # ------------------------------------------------------------------- analyse
+    def analyze(self, text: str, mode: str = "auto", filename: str | None = None) -> dict:
+        started = time.perf_counter()
+        text = text or ""
+        routing = resolve_mode(text, mode, filename)
+        prefix = routing["mode"]
+
+        # 30-word floor. Below it a single clause drives every feature, and the
+        # router itself is guessing: an explicit code mode is allowed through so
+        # a real short snippet still works, but an ambiguous paste is not. This
+        # runs before the character check so "hi bro so gye kya" gets the useful
+        # message, not "minimum 20 characters".
+        if mode != "code":
+            word_count = len(text.split())
+            if word_count < C.MIN_ESSAY_WORDS and routing["code_score"] < C.SHORT_TEXT_CODE_BYPASS:
+                raise ValueError(
+                    f"Text too short for reliable analysis. "
+                    f"Please enter at least {C.MIN_ESSAY_WORDS} words."
+                )
+
+        if len(text.strip()) < 20:
+            raise ValueError("Submission is too short to analyse (minimum 20 characters)")
+
+        if prefix not in self.bundles:
+            raise RuntimeError(
+                f"Model bundle '{prefix}' not loaded. Run `python src/train.py` first."
+            )
+
+        bundle = self.bundles[prefix]
+        feat = bundle["featurizer"]
+        models = bundle["models"]
+        names = bundle["meta"]["dense_features"]
+        report_block = self.report.get(prefix, {})
+        metrics_by_key = self._model_metrics(report_block)
+
+        views = self._views(prefix, text)
+        dense_row = views["dense"]
+
+        # ---- per-model predictions
+        model_rows = []
+        weighted_sum = 0.0
+        weight_total = 0.0
+        for spec in C.MODEL_SPECS:
+            key = spec["key"]
+            model = models.get(key)
+            if model is None:
+                continue
+            try:
+                prob = float(model.predict_proba(views[spec["view"]])[0, 1])
+            except Exception:  # noqa: BLE001 - a broken model must not kill the request
+                continue
+            metric = metrics_by_key.get(key, {})
+            weight = max(0.05, metric.get("f1", 0.5))
+            weighted_sum += prob * weight
+            weight_total += weight
+            model_rows.append(
+                {
+                    "key": key,
+                    "name": spec["name"],
+                    "short": spec["short"],
+                    "unit": spec["unit"],
+                    "ai_probability": round(prob, 4),
+                    "accuracy": metric.get("accuracy"),
+                    "precision": metric.get("precision"),
+                    "recall": metric.get("recall"),
+                    "f1": metric.get("f1"),
+                    "roc_auc": metric.get("roc_auc"),
+                }
+            )
+
+        if not model_rows:
+            raise RuntimeError("No model produced a prediction")
+
+        ensemble = weighted_sum / weight_total
+
+        # ---- human-side relief (§11), bounded and gated
+        # Only below the high band, only with zero paste artifacts, and only up
+        # to `max_absolute` probability points. A document the ensemble already
+        # calls high is never touched: the relief is a tie-breaker for uncertain
+        # cases, not a machine that talks a confident verdict down.
+        model_probability = float(ensemble)
+        relief = human_signals(text) if prefix == "essay" else {
+            "total": 0, "per_100_words": 0.0, "boost": 0.0,
+            "relative_drop": 0.0, "families": [],
+        }
+        artifacts = artifact_flags(text) if prefix == "essay" else []
+        adjusted = model_probability
+        if (
+            prefix == "essay"
+            and not artifacts
+            and model_probability < C.VERDICT_THRESHOLDS["ai_min"]
+        ):
+            floor = model_probability - C.HUMAN_RELIEF["max_absolute"]
+            adjusted = max(model_probability * (1.0 - relief["relative_drop"]), floor)
+        relief_applied = model_probability - adjusted
+
+        # ---- formulaic structure floor (measured, rule-based)
+        # Runs after relief, so a short non-Latin tail or a human-side phrase can
+        # never pull a document back under a floor it structurally earned. The raw
+        # ensemble probability and the pre-override probability both stay visible.
+        formulaic = formulaic_signals(text) if prefix == "essay" else {}
+        pre_override = adjusted
+        if prefix == "essay":
+            adjusted, formulaic_override = apply_override(adjusted, formulaic)
+        else:
+            formulaic_override = None
+        verdict = _band(adjusted)
+
+        # ---- evidence beyond the model input (never scored)
+        if prefix == "essay":
+            forensics = forensic_signals(text)
+            code_readings = {}
+            tell_rows = surface_tells(text) + forensic_tells(text, forensics)
+        else:
+            forensics = {}
+            code_readings = code_signals(text)
+            tell_rows = code_surface_tells(text, signals=code_readings)
+
+        # ---- stylometry + attribution (attribution runs in scaled space, display in raw units)
+        dense_values = dict(zip(names, feat.scaler.inverse_transform(dense_row)[0]))
+        feature_rows = self._dense_attribution(prefix, dense_row, names)
+        for row in feature_rows:
+            row["value"] = round(float(dense_values[row["key"]]), 4)
+            if row["key"] == "sentence_count":
+                row["value"] = float(int(round(row["value"])))
+
+        # ---- segments
+        segments = self._segment_scores(prefix, text, adjusted)
+        flagged_high = sum(1 for s in segments if s["label"] == "ai-high")
+        flagged_medium = sum(1 for s in segments if s["label"] == "ai-medium")
+
+        top_drivers = [
+            {
+                "feature": row["label"],
+                "reason": row["reason"],
+                "share": row["share"],
+                "direction": row["direction"],
+                "value": row["value"],
+                "human_mean": row["human_mean"],
+                "ai_mean": row["ai_mean"],
+            }
+            for row in feature_rows[:4]
+        ]
+
+        sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+
+        result = {
+            "submission_id": uuid.uuid4().hex[:12],
+            "sha256": sha,
+            "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "engine": "python-ensemble",
+            "mode": prefix,
+            "routing": routing,
+            "verdict": {
+                "label": verdict["label"],
+                "risk": verdict["risk"],
+                "color": verdict["color"],
+                "ai_probability": round(float(adjusted), 4),
+                "ai_percent": round(float(adjusted) * 100, 2),
+                "model_probability": round(model_probability, 4),
+                "model_percent": round(model_probability * 100, 2),
+                "pre_override_probability": round(float(pre_override), 4),
+                "pre_override_percent": round(float(pre_override) * 100, 2),
+                "human_relief": {
+                    "applied_points": round(relief_applied * 100, 2),
+                    "relative_drop": relief.get("relative_drop", 0.0),
+                    "hits": relief.get("total", 0),
+                    "per_100_words": relief.get("per_100_words", 0.0),
+                    "families": [f["key"] for f in relief.get("families", [])],
+                    "max_points": C.HUMAN_RELIEF["max_absolute"] * 100,
+                    "blocked_by_artifacts": bool(artifacts),
+                },
+                "formulaic": formulaic_override,
+                "confidence": round(abs(float(adjusted) - 0.5) * 200, 2),
+            },
+            "models": sorted(model_rows, key=lambda m: -m["ai_probability"]),
+            "features": feature_rows,
+            "tells": tell_rows,
+            "forensics": forensics,
+            "code_signals": code_readings,
+            "formulaic": formulaic,
+            "provenance": invisible_scan(text),
+            "compression": compression_metrics(text),
+            "top_drivers": top_drivers,
+            "segments": segments,
+            "segment_summary": {
+                "total": len(segments),
+                "ai_high": flagged_high,
+                "ai_medium": flagged_medium,
+                "human_safe": len(segments) - flagged_high - flagged_medium,
+                "flagged_ratio": round((flagged_high + flagged_medium * 0.5) / max(1, len(segments)), 4),
+            },
+            "telemetry": {
+                "elapsed_ms": elapsed_ms,
+                "chars": len(text),
+                "words": len(text.split()),
+                "lines": text.count("\n") + 1,
+                "sentences": len(split_sentences(text)) if prefix == "essay" else text.count("\n") + 1,
+                "models_evaluated": len(model_rows),
+                "feature_dim": int(views["hybrid"].shape[1]),
+                "selected_terms": bundle["meta"].get("selected_terms", [])[:6],
+            },
+            "model_context": {
+                "training_rows": bundle["meta"].get("training_rows"),
+                "trained_at": bundle["meta"].get("trained_at"),
+                "best_model": report_block.get("best_model"),
+                "dataset_rows": report_block.get("rows"),
+            },
+        }
+        return result
+
+    # -------------------------------------------------------------------- reports
+    @staticmethod
+    def report_text(result: dict) -> str:
+        verdict = result["verdict"]
+        relief = verdict.get("human_relief", {})
+        relief_line = ""
+        if relief.get("applied_points", 0) > 0:
+            relief_line = (
+                f"Human relief   : -{relief['applied_points']:.2f} pts from "
+                f"{relief['hits']} human-side signal(s), capped at "
+                f"{relief['max_points']:.0f} pts"
+            )
+        formulaic = verdict.get("formulaic") or {}
+        formulaic_line = ""
+        if formulaic.get("gate"):
+            formulaic_line = (
+                f"Formulaic floor: {formulaic['pre_override_percent']:.2f}% -> "
+                f"{formulaic['final_percent']:.2f}% · floor {formulaic['floor']:.2f} · "
+                f"{', '.join(formulaic.get('reasons') or [])} "
+                f"(structural score {formulaic.get('score', 0):.2f})"
+            )
+        lines = [
+            "=" * 78,
+            "VERIGUARD AI — ACADEMIC INTEGRITY FORENSIC REPORT",
+            "=" * 78,
+            f"Submission ID : {result['submission_id']}",
+            f"Timestamp     : {result['timestamp']}",
+            f"SHA-256       : {result['sha256']}",
+            f"Mode          : {result['mode'].upper()} (auto-route confidence {result['routing']['confidence']:.2f})",
+            "",
+            "VERDICT",
+            "-" * 78,
+            f"Classification : {verdict['label']}",
+            f"AI Probability : {verdict['ai_percent']:.2f}%",
+            f"Model raw P(AI): {verdict.get('model_percent', verdict['ai_percent']):.2f}%",
+            *([relief_line] if relief_line else []),
+            *([formulaic_line] if formulaic_line else []),
+            f"Risk Band      : {verdict['risk'].upper()}",
+            f"Confidence     : {verdict['confidence']:.1f}%",
+            f"Decision bands : <{C.VERDICT_THRESHOLDS['human_max']:.2f} likely human · "
+            f"{C.VERDICT_THRESHOLDS['human_max']:.2f}-{C.VERDICT_THRESHOLDS['ai_min']:.2f} mixed / uncertain · "
+            f">={C.VERDICT_THRESHOLDS['ai_min']:.2f} high AI probability",
+            "",
+            "MODEL CONSENSUS",
+            "-" * 78,
+            f"{'Model':<26}{'AI prob':>9}{'Accuracy':>10}{'F1':>8}{'ROC-AUC':>9}",
+        ]
+        for m in result["models"]:
+            lines.append(
+                f"{m['short']:<26}{m['ai_probability'] * 100:>8.2f}%"
+                f"{(m['accuracy'] or 0) * 100:>9.2f}%{(m['f1'] or 0):>8.3f}{(m['roc_auc'] or 0):>9.3f}"
+            )
+        lines += [
+            "",
+            "TOP FEATURE DRIVERS",
+            "-" * 78,
+        ]
+        for d in result["top_drivers"]:
+            lines.append(
+                f"  {d['feature']:<32} value={d['value']:<10.3f} "
+                f"human={d['human_mean']:<8.3f} ai={d['ai_mean']:<8.3f} ({d['direction'].upper()} signal)"
+            )
+        tells = result.get("tells") or []
+        if tells:
+            lines += [
+                "",
+                "SURFACE TELLS (counted evidence, never a verdict)",
+                "-" * 78,
+            ]
+            for t in tells:
+                lines.append(f"  [{t['kind']:<8}] {t['label']:<34} x{t['count']}")
+                if t.get("examples"):
+                    lines.append(f"             {', '.join(t['examples'][:3])}")
+        comp = result.get("compression") or {}
+        forensic = result.get("forensics") or {}
+        punct = forensic.get("punctuation") or {}
+        drift = forensic.get("drift") or {}
+        if punct.get("available") or drift.get("available"):
+            lines += [
+                "",
+                "ADVANCED TEXT SIGNALS (character + discourse, not scored)",
+                "-" * 78,
+            ]
+            if punct.get("available"):
+                lines.append(
+                    f"  punctuation {punct['marks']} marks · {punct['punct_per_100_words']}/100 words"
+                    f" · 3-mark entropy {punct['punct_ngram_entropy']:.2f}"
+                    f" · reuse {punct['punct_ngram_reuse']:.2f}"
+                )
+                lines.append(
+                    f"  transport   zero-width {punct['zero_width']} · nbsp {punct['nbsp']}"
+                    f" · smart quotes {punct['smart_quotes']} vs straight {punct['straight_quotes']}"
+                    f" · double spaces {punct['double_spaces']}"
+                )
+            if drift.get("available"):
+                lines.append(
+                    f"  drift       adjacent cosine mean {drift['mean_cosine']:.3f}"
+                    f" · spread {drift['stdev_cosine']:.3f} · range {drift['range_cosine']:.3f}"
+                    f" · jump rate {drift['jump_rate']:.2f}"
+                )
+            lines.append("  Readings only: the calibration in README §10 shows they add nothing to the score.")
+        formulaic_readings = result.get("formulaic") or {}
+        if formulaic_readings.get("words"):
+            preamble = formulaic_readings["preamble"]
+            headers = formulaic_readings["headers"]
+            numbered = formulaic_readings["numbered"]
+            starters = formulaic_readings["starters"]
+            shape = formulaic_readings["shape"]
+            rhythm = formulaic_readings["rhythm"]
+            script = formulaic_readings["script"]
+            top = (starters.get("top") or [{}])[0]
+            lines += [
+                "",
+                "FORMULAIC STRUCTURE (measured floor, not a style score)",
+                "-" * 78,
+                f"  preamble    {preamble['count']} hit(s)"
+                + (f" · {', '.join(preamble['examples'])}" if preamble.get("examples") else ""),
+                f"  headers     {headers['count']}"
+                + (f" · {', '.join(headers['labels'])}" if headers.get("labels") else ""),
+                f"  numbered    {numbered['lines']}/{numbered['content_lines']} lines"
+                f" ({numbered['ratio'] * 100:.1f}%) · consecutive run {numbered['run_length']}",
+                f"  starters    {starters['repeated']}/{starters['sentences']} sentences"
+                f" ({starters['ratio'] * 100:.1f}%)"
+                + (f" · top \"{top['key']}\" x{top['count']}" if top.get("key") else ""),
+                f"  shape       {shape['short_sentence_ratio'] * 100:.1f}% short sentences"
+                f" · {shape['one_line_ratio'] * 100:.1f}% one-line paragraphs",
+                f"  rhythm      std {rhythm['raw']['std']} raw -> {rhythm['normalised']['std']} "
+                f"with line markers removed (delta {rhythm['delta']['std']:+.3f})",
+                f"  script      mixed-script tail {'yes' if script['mixed_script_tail'] else 'no'}"
+                f" · {script['non_latin_chars']} non-Latin char(s) · {script['emoji']} emoji"
+                " (displayed, not scored)",
+            ]
+            if formulaic_readings.get("gate"):
+                lines.append(
+                    f"  gate        {', '.join(formulaic_readings['reasons'])}"
+                    f" · floor {formulaic_readings['floor']:.2f}"
+                    f" · structural score {formulaic_readings['score']:.2f}"
+                )
+            else:
+                lines.append("  gate        not fired: no chat wrapper and no numbered-list + repeated-starter pair.")
+        code_readings = result.get("code_signals") or {}
+        if code_readings:
+            imports = code_readings.get("imports") or {}
+            guards = code_readings.get("guards") or {}
+            scaffold = code_readings.get("scaffolding") or {}
+            lines += [
+                "",
+                "CODE STRUCTURE (not scored)",
+                "-" * 78,
+                f"  imports     {imports.get('import_count', 0)} in {imports.get('import_blocks', 0)} block(s)"
+                f" · sorted ratio {imports.get('import_sorted_ratio') if imports.get('import_sorted_ratio') is not None else '—'}"
+                f" · after first code {imports.get('imports_after_code', 0)}",
+                f"  guards      {guards.get('guard_count', 0)} total"
+                f" · {guards.get('guard_per_100_lines', 0)}/100 lines"
+                f" · {guards.get('raise_count', 0)} raise/throw"
+                f" · {guards.get('isinstance_count', 0)} isinstance",
+                f"  scaffolding {scaffold.get('docstring_count', 0)} docstring(s)"
+                f" · {scaffold.get('type_hint_count', 0)} type hint(s)"
+                f" · main guard {scaffold.get('main_guard', 0)}"
+                f" · debug comments {scaffold.get('debug_comment_count', 0)}"
+                f" · commented-out {scaffold.get('commented_code_lines', 0)}",
+                "  Readings only: the held-out code split shows no single reading above noise (README §10).",
+            ]
+        provenance = result.get("provenance") or {}
+        if provenance.get("available"):
+            classes = provenance["classes"]
+            lines += [
+                "",
+                "INVISIBLE CHARACTER INVENTORY (exact count, never scored)",
+                "-" * 78,
+                f"  total       {provenance['total']} character(s) · verdict"
+                f" {provenance['verdict'].upper()}"
+                f" · inline zero-width {provenance['inline_zero_width']}"
+                f" · bidi without RTL {provenance['bidi_without_rtl']}",
+                f"  classes     zero-width {classes['zero_width']}"
+                f" · bidi {classes['bidi_control']}"
+                f" · narrow space {classes['narrow_space']}"
+                f" · exotic space {classes['exotic_space']}"
+                f" · soft hyphen {classes['soft_hyphen']}",
+            ]
+            for row in provenance["codepoints"][:8]:
+                lines.append(
+                    f"  {row['code']}  {row['name']:<36} x{row['count']}"
+                    f"  at char {row['first_index']}"
+                )
+            for context in provenance["contexts"][:2]:
+                lines.append(f"  context     {context}")
+            lines.append("  " + provenance["note"])
+        if comp.get("available"):
+            lines += [
+                "",
+                "COMPRESSION / ENTROPY (zero-shot reading, not scored)",
+                "-" * 78,
+                f"  zlib ratio {comp['zlib_ratio']:.4f} · {comp['saved_percent']:.1f}% of bytes redundant"
+                f" · entropy {comp['entropy_bits_per_byte']:.4f} bits/byte",
+                f"  gzip {comp['gzip_ratio']:.4f} · zlib-9 {comp['zlib_ratio_level9']:.4f}"
+                f" · first {comp['zlib_prefix_chars']} chars {comp['zlib_prefix_ratio']}"
+                f" · {comp['compressed_bytes_per_100_words']} compressed bytes/100 words",
+                "  Reading only: the calibration in README §10 shows how little it separates.",
+            ]
+        lines += [
+            "",
+            "SENTENCE / LINE ATTRIBUTION",
+            "-" * 78,
+            f"{result['segment_summary']['ai_high']} high-risk, "
+            f"{result['segment_summary']['ai_medium']} medium-risk, "
+            f"{result['segment_summary']['human_safe']} clean of {result['segment_summary']['total']} segments",
+        ]
+        for seg in result["segments"][:20]:
+            if seg["label"] == "human-safe":
+                continue
+            preview = seg["text"][:96].replace("\n", " ")
+            lines.append(f"  [{seg['ai_probability'] * 100:5.1f}%] {preview}")
+            if seg["reason"]:
+                lines.append(f"           -> {seg['reason']}")
+        lines += [
+            "",
+            "STATISTICAL FOOTER",
+            "-" * 78,
+            f"Characters {result['telemetry']['chars']:,} | Words {result['telemetry']['words']:,} | "
+            f"Segments {result['telemetry']['sentences']} | Feature dim {result['telemetry']['feature_dim']}",
+            f"Training data {result['model_context']['training_rows']:,} rows per modality, "
+            f"trained {result['model_context']['trained_at']}",
+            "",
+            "DISCLAIMER: this is a probabilistic signal, not proof of misconduct.",
+            "It must be combined with a human review before any academic action.",
+            "=" * 78,
+        ]
+        return "\n".join(lines)
+
+    @staticmethod
+    def report_csv(result: dict) -> str:
+        buf = io.StringIO()
+        writer = csv.writer(buf, quoting=csv.QUOTE_ALL, lineterminator="\n")
+        writer.writerow(["section", "key", "value"])
+        writer.writerow(["meta", "submission_id", result["submission_id"]])
+        writer.writerow(["meta", "timestamp", result["timestamp"]])
+        writer.writerow(["meta", "sha256", result["sha256"]])
+        writer.writerow(["meta", "mode", result["mode"]])
+        writer.writerow(["verdict", "label", result["verdict"]["label"]])
+        writer.writerow(["verdict", "ai_probability", f"{result['verdict']['ai_probability']:.4f}"])
+        writer.writerow(["verdict", "model_probability",
+                         f"{result['verdict'].get('model_probability', result['verdict']['ai_probability']):.4f}"])
+        relief = result["verdict"].get("human_relief") or {}
+        writer.writerow(["verdict", "human_relief_points", f"{relief.get('applied_points', 0):.2f}"])
+        writer.writerow(["verdict", "human_relief_hits", relief.get("hits", 0)])
+        writer.writerow(["verdict", "pre_override_probability",
+                         f"{result['verdict'].get('pre_override_probability', result['verdict']['ai_probability']):.4f}"])
+        formulaic = result["verdict"].get("formulaic") or {}
+        writer.writerow(["verdict", "formulaic_gate", bool(formulaic.get("gate"))])
+        writer.writerow(["verdict", "formulaic_reasons", ",".join(formulaic.get("reasons") or [])])
+        writer.writerow(["verdict", "formulaic_floor", formulaic.get("floor")])
+        writer.writerow(["verdict", "risk", result["verdict"]["risk"]])
+        for m in result["models"]:
+            writer.writerow(["model", m["short"], f"{m['ai_probability']:.4f}"])
+            writer.writerow(["model_metrics", m["short"], f"acc={m['accuracy']} f1={m['f1']} auc={m['roc_auc']}"])
+        for d in result["top_drivers"]:
+            writer.writerow(["driver", d["feature"], f"value={d['value']} share={d['share']}"])
+        writer.writerow(["segments", "ai_high", result["segment_summary"]["ai_high"]])
+        writer.writerow(["segments", "ai_medium", result["segment_summary"]["ai_medium"]])
+        writer.writerow(["segments", "human_safe", result["segment_summary"]["human_safe"]])
+        for seg in result["segments"]:
+            writer.writerow(["segment", seg["index"], f"{seg['ai_probability']:.4f} | {seg['label']} | {seg['reason']}"])
+        for t in result.get("tells") or []:
+            writer.writerow(["tell", f"{t['kind']}:{t['label']}",
+                             f"count={t['count']} | {', '.join(t.get('examples', [])[:3])}"])
+        forensic = result.get("forensics") or {}
+        punct = forensic.get("punctuation") or {}
+        drift = forensic.get("drift") or {}
+        if punct.get("available"):
+            for key in ("marks", "punct_per_100_words", "punct_entropy",
+                        "punct_ngram_entropy", "punct_ngram_reuse", "comma_per_100",
+                        "dash_per_100", "smart_quotes", "straight_quotes",
+                        "zero_width", "nbsp", "double_spaces"):
+                writer.writerow(["forensics", f"punct.{key}", punct.get(key)])
+        if drift.get("available"):
+            for key in ("mean_cosine", "stdev_cosine", "range_cosine",
+                        "jump_rate", "smooth_rate", "flatness"):
+                writer.writerow(["forensics", f"drift.{key}", drift.get(key)])
+        code_readings = result.get("code_signals") or {}
+        if code_readings:
+            imports = code_readings.get("imports") or {}
+            guards = code_readings.get("guards") or {}
+            scaffold = code_readings.get("scaffolding") or {}
+            for family, block in (("imports", imports), ("guards", guards),
+                                  ("scaffolding", scaffold)):
+                for key, value in block.items():
+                    if isinstance(value, (int, float, bool)) and not isinstance(value, str):
+                        writer.writerow(["code_signals", f"{family}.{key}", value])
+        formulaic_readings = result.get("formulaic") or {}
+        if formulaic_readings:
+            writer.writerow(["formulaic", "score", formulaic_readings.get("score")])
+            writer.writerow(["formulaic", "preamble.count", formulaic_readings["preamble"]["count"]])
+            writer.writerow(["formulaic", "headers.count", formulaic_readings["headers"]["count"]])
+            writer.writerow(["formulaic", "numbered.ratio", formulaic_readings["numbered"]["ratio"]])
+            writer.writerow(["formulaic", "numbered.run_ratio", formulaic_readings["numbered"]["run_ratio"]])
+            writer.writerow(["formulaic", "starters.ratio", formulaic_readings["starters"]["ratio"]])
+            writer.writerow(["formulaic", "shape.short_sentence_ratio",
+                             formulaic_readings["shape"]["short_sentence_ratio"]])
+            writer.writerow(["formulaic", "rhythm.std_raw", formulaic_readings["rhythm"]["raw"]["std"]])
+            writer.writerow(["formulaic", "rhythm.std_normalised",
+                             formulaic_readings["rhythm"]["normalised"]["std"]])
+            writer.writerow(["formulaic", "script.mixed_tail",
+                             formulaic_readings["script"]["mixed_script_tail"]])
+        provenance = result.get("provenance") or {}
+        if provenance.get("available"):
+            writer.writerow(["provenance", "total", provenance["total"]])
+            writer.writerow(["provenance", "verdict", provenance["verdict"]])
+            writer.writerow(["provenance", "inline_zero_width", provenance["inline_zero_width"]])
+            writer.writerow(["provenance", "bidi_without_rtl", provenance["bidi_without_rtl"]])
+            for family, count in provenance["classes"].items():
+                writer.writerow(["provenance", f"class.{family}", count])
+            writer.writerow(["provenance", "codepoints",
+                             ",".join(row["code"] for row in provenance["codepoints"])])
+        comp = result.get("compression") or {}
+        if comp.get("available"):
+            for key in ("zlib_ratio", "gzip_ratio", "zlib_ratio_level9",
+                        "zlib_prefix_ratio", "entropy_bits_per_byte",
+                        "compressed_bytes_per_100_words", "saved_percent"):
+                writer.writerow(["compression", key, comp.get(key)])
+        return buf.getvalue()
+
+
+# ---------------------------------------------------------------------- CLI helper
+def _demo_text(kind: str) -> tuple[str, str]:
+    demo_dir = C.ROOT / "data" / "samples"
+    name = {
+        "essay": "sample_essay.txt",
+        "code": "sample_code.py",
+        "ai-essay": "sample_essay_ai.txt",
+        "ai-code": "sample_code_ai.py",
+    }[kind]
+    path = demo_dir / name
+    if not path.exists():
+        raise FileNotFoundError(f"Demo sample missing: {path}")
+    mode = "code" if "code" in kind else "essay"
+    return path.read_text(encoding="utf-8"), mode
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Analyse a submission with the trained models")
+    ap.add_argument("--text", help="raw submission text")
+    ap.add_argument("--file", help="path to a .txt/.pdf/.docx/.py/.java/.cpp file")
+    ap.add_argument("--demo", choices=["essay", "code", "ai-essay", "ai-code"])
+    ap.add_argument("--mode", default="auto", choices=["auto", "essay", "code"])
+    ap.add_argument("--json", action="store_true", help="print the full JSON payload")
+    ap.add_argument("--report", help="write a .txt forensic report to this path")
+    args = ap.parse_args()
+
+    analyzer = Analyzer().load()
+    if not analyzer.ready:
+        print("Models not loaded:", "; ".join(analyzer.load_errors), file=sys.stderr)
+        sys.exit(1)
+
+    filename = None
+    if args.file:
+        parsed = extract_text_from_path(args.file)
+        text = parsed["text"]
+        filename = parsed["filename"]
+    elif args.text:
+        text = args.text
+    elif args.demo:
+        text, _ = _demo_text(args.demo)
+    else:
+        ap.error("provide --text, --file or --demo")
+
+    result = analyzer.analyze(text, mode=args.mode, filename=filename)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(Analyzer.report_text(result))
+
+    if args.report:
+        Path(args.report).write_text(Analyzer.report_text(result), encoding="utf-8")
+        print(f"report written to {args.report}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

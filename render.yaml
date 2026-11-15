@@ -1,0 +1,11 @@
+# Render blueprint — https://render.com/docs/blueprint-spec
+# Repo → New → Blueprint → pick this repo. Free plan, no card required.
+services:
+  - type: web
+    name: veriguard-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-deploy.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers
+    healthCheckPath: /health
+    autoDeploy: true

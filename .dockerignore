@@ -1,0 +1,23 @@
+# Build context for the deploy image. Keep the corpora, the research tooling and
+# the local logs out; the server never reads them.
+.git
+.github
+.deploy-venv
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+logs
+dist
+research
+colab
+tools
+docs
+data/raw
+data/processed/*.csv
+data/regression
+models/reports
+verify.py
+README.md
+SUBMISSION.md
