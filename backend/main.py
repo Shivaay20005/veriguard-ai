@@ -184,9 +184,10 @@ async def analyze_file(
     if mode not in {"auto", "essay", "code"}:
         raise HTTPException(400, "mode must be auto, essay or code")
 
-    # Reject before buffering the body. `extract_text_from_bytes` checks the same
-    # cap again, but by then `await file.read()` has already pulled the whole
-    # upload into memory — a multi-GB body would OOM the worker first.
+    # `file.size` is the byte count Starlette already parsed, so this refuses a
+    # large upload before it is copied into the process heap and handed to the
+    # extractors. The parsed body itself is spooled to a temp file by then; disk
+    # exhaustion above 25 MB belongs to the server/proxy body limit, not here.
     if file.size is not None and file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File exceeds the 25 MB upload limit")
 
