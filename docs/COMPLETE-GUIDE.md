@@ -565,7 +565,7 @@ adjusted = max(p · (1 − 0.40 · boost), p − 0.05)
 - It cannot run on a document carrying a chat wrapper, `utm_source=`, or an unfilled
   template slot — a wrapper is stronger evidence than any style habit.
 
-Measured cost: human essays wrongly flagged at the 0.80 band move from **1.81% to
+Measured cost: at the **0.65 cut-off**, human essays wrongly flagged move from **1.81% to
 1.56%**; 4 of 23 amber human essays are rescued; 24 of 183 amber AI essays are described
 as human instead of uncertain; recall at 0.80 is unchanged because the gate is structural.
 That is a small effect, and it is reported as small.
