@@ -15,7 +15,7 @@ provenance, the training steps, and 100 answered viva questions — is in
 | **Submitted** | 2026-11-15 |
 | **Stack** | Python 3.10+ (built on 3.14.4, Windows 11) · scikit-learn · FastAPI · vanilla JS |
 | **Entry point** | `scripts\run.ps1` → <http://127.0.0.1:8000> |
-| **Offline checks** | `python verify.py` → **187 passed**; `python -m tools.audit_docs` → **74 assertions, 0 failed** |
+| **Offline checks** | `python verify.py` → **193 passed**; `python -m tools.audit_docs` → **74 assertions, 0 failed** |
 
 ---
 
@@ -55,7 +55,7 @@ Other entry points:
 |---|---|
 | `scripts\start-server.cmd` | same server, auto-restarts on crash, logs to `logs\server-last.log` |
 | `scripts\verify-all.cmd` | all four verification runs, offline and live |
-| `python verify.py` | 187 contract checks (schema, bands, ordering, relief, floor) |
+| `python verify.py` | 193 contract checks (schema, bands, ordering, relief, floor) |
 | `python -m tools.audit_docs` | re-reads every number quoted in the docs against the artifacts |
 
 ## 3. Folder map
@@ -65,7 +65,7 @@ VeriGuard-AI/
 ├── README.md              build record: every number, every rejected idea
 ├── SUBMISSION.md          this sheet
 ├── requirements.txt       runtime dependencies, pinned ranges
-├── verify.py              187 offline / 241 live contract checks
+├── verify.py              193 offline / 247 live contract checks
 ├── scripts/
 │   ├── run.ps1            install → train if needed → serve  (main entry point)
 │   ├── start-server.cmd   server with crash-restart and a log file
@@ -102,7 +102,7 @@ Verification, run in this project:
 
 | Check | Command | Result |
 |---|---|---|
-| Contract, offline | `python verify.py` | **187 / 187** |
+| Contract, offline | `python verify.py` | **193 / 193** |
 | Docs numbers, offline | `python -m tools.audit_docs` | **74 assertions, 0 failed** |
 
 The live variants (`--api http://127.0.0.1:8000`) run the same assertions against a

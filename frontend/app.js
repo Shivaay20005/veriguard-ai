@@ -2359,7 +2359,16 @@
         updateMeta();
         state.result = result;
         renderResult(result);
-        toast(`Checked ${name}`, "success");
+        const notes = result.file && result.file.notes;
+        if (notes && notes.pages_failed && notes.pages_failed.length) {
+          toast(
+            `Checked ${name} — ${notes.pages_failed.length} of ${notes.pages_total} PDF pages were unreadable; the score covers the extracted text only.`,
+            "info",
+            9000
+          );
+        } else {
+          toast(`Checked ${name}`, "success");
+        }
         return;
       } catch (err) {
         toast(`Couldn't read that file: ${err.message}`, "error");

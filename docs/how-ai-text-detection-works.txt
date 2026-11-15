@@ -653,8 +653,8 @@ python -m tools.measure_formulaic      # formulaic gate rates + FPR/recall cost
 python -m tools.audit_docs             # docs ke numbers artifacts se match karte hain?
 python -m tools.audit_docs --api http://127.0.0.1:8000
 python -m tools.ablate_dense            # dense-block ablation
-python verify.py                       # 187 offline checks
-python verify.py --api http://127.0.0.1:8000   # 241 with live API
+python verify.py                       # 193 offline checks
+python verify.py --api http://127.0.0.1:8000   # 247 with live API
 
 Artifacts:
   models/tell_measurements.json

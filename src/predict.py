@@ -48,7 +48,12 @@ from src.essay_features import (
 )
 from src.forensics import forensic_signals, forensic_tells
 from src.provenance import invisible_scan
-from src.formulaic import apply_override, formulaic_signals, strip_line_markers
+from src.formulaic import (
+    apply_override,
+    formulaic_signals,
+    strip_line_markers,
+    strip_urls_and_images,
+)
 from src.parser import extract_text_from_path
 from src.router import resolve_mode
 
@@ -120,6 +125,15 @@ class Analyzer:
             self.load_errors.append(
                 f"evaluation_report.json unreadable: {type(exc).__name__}: {exc}"
             )
+            return self
+        if not isinstance(self.report, dict):
+            # A list or string parses as JSON but has no `.get`, so every request
+            # would die at the first metrics lookup while /health said "ready".
+            self.load_errors.append(
+                "evaluation_report.json must contain a JSON object, not "
+                f"{type(self.report).__name__} — rerun `python src/train.py`"
+            )
+            self.report = {}
             return self
         for prefix in ("essay", "code"):
             try:
@@ -358,14 +372,28 @@ class Analyzer:
         # `str.split()` but contributes zero tokens, and the all-zero row used
         # to come back as a confident "HIGH AI" verdict about nothing.
         if mode != "code":
-            split_words = len(text.split())
-            ascii_words = len(WORD_RE.findall(text))
-            if ascii_words < C.MIN_ESSAY_WORDS and routing["code_score"] < C.SHORT_TEXT_CODE_BYPASS:
-                if split_words >= C.MIN_ESSAY_WORDS:
+            # URLs and markdown images are not prose: the featurizer would read
+            # the host and path as English tokens, so forty bare links cleared
+            # the floor and scored 0.83. Count only what a reader calls words.
+            prose = strip_urls_and_images(text)
+            ascii_words = len(WORD_RE.findall(prose))
+            total_words = sum(1 for token in prose.split() if any(ch.isalpha() for ch in token))
+            english_share = ascii_words / total_words if total_words else 0.0
+            if (
+                routing["code_score"] < C.SHORT_TEXT_CODE_BYPASS
+                and (ascii_words < C.MIN_ESSAY_WORDS or english_share < 0.5)
+            ):
+                if ascii_words < C.MIN_ESSAY_WORDS and total_words >= C.MIN_ESSAY_WORDS:
                     raise ValueError(
-                        f"VeriGuard's models read English. This submission has {split_words} "
+                        f"VeriGuard's models read English. This submission has {total_words} "
                         f"words but fewer than {C.MIN_ESSAY_WORDS} English words, so it was "
                         "not scored. Submit an English essay, or use code mode for source files."
+                    )
+                if ascii_words >= C.MIN_ESSAY_WORDS:
+                    raise ValueError(
+                        f"VeriGuard's models read English. Only {ascii_words} of {total_words} "
+                        "words in this submission are English, so it was not scored. Submit an "
+                        "English essay, or use code mode for source files."
                     )
                 raise ValueError(
                     f"Text too short for reliable analysis. "
@@ -589,6 +617,19 @@ class Analyzer:
                 f"{', '.join(formulaic.get('reasons') or [])} "
                 f"(structural score {formulaic.get('score', 0):.2f})"
             )
+        file_block = result.get("file") or {}
+        notes = file_block.get("notes") or {}
+        file_lines: list[str] = []
+        if file_block:
+            file_lines.append(
+                f"File          : {file_block.get('filename')} · "
+                f"{file_block.get('chars')} chars · {file_block.get('words')} words"
+            )
+            if notes.get("pages_failed"):
+                file_lines.append(
+                    f"PDF pages     : {notes.get('pages_total')} total · "
+                    f"{len(notes['pages_failed'])} failed extraction"
+                )
         lines = [
             "=" * 78,
             "VERIGUARD AI — ACADEMIC INTEGRITY FORENSIC REPORT",
@@ -597,6 +638,7 @@ class Analyzer:
             f"Timestamp     : {result['timestamp']}",
             f"SHA-256       : {result['sha256']}",
             f"Mode          : {result['mode'].upper()} (auto-route confidence {result['routing']['confidence']:.2f})",
+            *file_lines,
             "",
             "VERDICT",
             "-" * 78,

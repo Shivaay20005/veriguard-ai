@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from src import config as C  # noqa: E402
-from src.formulaic import formulaic_signals  # noqa: E402
+from src.formulaic import _strip_images  # noqa: E402
+from src.parser import ParseError, extract_text_from_bytes  # noqa: E402
 from src.predict import Analyzer  # noqa: E402
 from src.provenance import invisible_scan  # noqa: E402
 
@@ -544,15 +545,48 @@ def run_model_checks() -> int:
             str(exc)[:90],
         )
 
+    # ---- mixed scripts and bare links are not scoreable English either: 35
+    # English words inside 400 Hindi ones used to pass the count-only gate, and
+    # forty bare URLs scored 0.83 because the featurizer read the paths.
+    mixed = "The river carries silt across the plain. " * 5 + "\u0928\u092e\u0938\u094d\u0924\u0947 \u0926\u0941\u0928\u093f\u092f\u093e " * 200
+    try:
+        analyzer.analyze(mixed, mode="essay")
+        check("mixed-script essay refused", False, "no error raised")
+    except ValueError as exc:
+        check(
+            "mixed-script essay refused",
+            "models read English" in str(exc) and "Only" in str(exc),
+            str(exc)[:90],
+        )
+    try:
+        analyzer.analyze("https://example.com/a/b " * 40, mode="essay")
+        check("bare-URL paste refused", False, "no error raised")
+    except ValueError as exc:
+        check("bare-URL paste refused", "at least 30 words" in str(exc), str(exc)[:90])
+
+    # ---- corrupt containers must come back as ParseError (HTTP 400), not as
+    # whatever pypdf or zlib raises (HTTP 500).
+    for label, raw, filename in (
+        ("corrupt PDF refused", b"this is not a pdf at all", "x.pdf"),
+        ("corrupt DOCX refused", b"PK\x03\x04not a real zip", "x.docx"),
+    ):
+        try:
+            extract_text_from_bytes(raw, filename)
+            check(label, False, "no error raised")
+        except ParseError as exc:
+            check(label, True, str(exc)[:70])
+        except Exception as exc:  # noqa: BLE001 - the point of the check
+            check(label, False, f"{type(exc).__name__}: {exc}")
+
     # ---- the markdown-image stripper must stay linear. An unmatched "!["
     # used to rescan to end-of-line from every occurrence: minutes on 200k.
     t0 = time.perf_counter()
-    formulaic_signals("![ a" * 50_000)
+    _strip_images("![ a" * 50_000)
     elapsed = time.perf_counter() - t0
     check(
         "adversarial markdown stays linear",
-        elapsed < 3.0,
-        f"{elapsed:.2f} s on 200k chars",
+        elapsed < 1.0,
+        f"{elapsed * 1000:.1f} ms on 200k chars",
     )
 
     return 0

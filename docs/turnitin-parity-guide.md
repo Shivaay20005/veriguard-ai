@@ -625,7 +625,7 @@ python -m src.data_loader --force
 # retrain both modalities, rewrites models/evaluation_report.json
 python -m src.train
 
-# full offline verification (187 checks)
+# full offline verification (193 checks)
 python verify.py
 
 # doc-drift gate (74 assertions today)

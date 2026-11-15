@@ -62,33 +62,51 @@ def _read_plain(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def _extract_pdf(raw: bytes) -> tuple[str, list[int]]:
+def _extract_pdf(raw: bytes) -> tuple[str, list[int], int]:
     try:
         from pypdf import PdfReader  # imported lazily so plain text works without it
     except ImportError as exc:  # pragma: no cover - pypdf is in requirements
         raise ParseError("PDF support needs pypdf: pip install pypdf") from exc
 
-    reader = PdfReader(io.BytesIO(raw))
-    if reader.is_encrypted:
-        try:
-            reader.decrypt("")
-        except Exception as exc:  # noqa: BLE001
-            raise ParseError("PDF is password protected and could not be opened") from exc
+    # Opening is where corrupt, truncated and non-PDF uploads fail. Those errors
+    # come from pypdf's stream layer (PdfStreamError, EOFError, zlib.error …),
+    # not from the per-page loop, so they must be translated here or the route
+    # turns a bad upload into a 500 instead of a 400.
+    try:
+        reader = PdfReader(io.BytesIO(raw))
+        if reader.is_encrypted:
+            from pypdf import PasswordType
+
+            if reader.decrypt("") == PasswordType.NOT_DECRYPTED:
+                raise ParseError("PDF is password protected and could not be opened")
+        total_pages = len(reader.pages)
+    except ParseError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every pypdf failure is a bad upload
+        raise ParseError(
+            f"PDF could not be opened ({type(exc).__name__}). It may be corrupt or encrypted."
+        ) from exc
+
     pages: list[str] = []
     failed: list[int] = []
-    for index, page in enumerate(reader.pages, 1):
-        try:
-            pages.append(page.extract_text() or "")
-        except Exception:  # noqa: BLE001 - a single bad page must not kill the upload
-            pages.append("")
-            failed.append(index)
+    try:
+        for index, page in enumerate(reader.pages, 1):
+            try:
+                pages.append(page.extract_text() or "")
+            except Exception:  # noqa: BLE001 - a single bad page must not kill the upload
+                pages.append("")
+                failed.append(index)
+    except Exception as exc:  # noqa: BLE001 - lazy page tree can still fail mid-iteration
+        raise ParseError(
+            f"PDF page tree could not be read ({type(exc).__name__})."
+        ) from exc
     text = "\n\n".join(p for p in pages if p.strip())
     if not text.strip():
         detail = f" Pages that failed extraction: {failed}." if failed else ""
         raise ParseError(
             "PDF contains no extractable text (scanned image?). OCR it first." + detail
         )
-    return text, failed
+    return text, failed, total_pages
 
 
 def _extract_docx(raw: bytes) -> str:
@@ -99,8 +117,15 @@ def _extract_docx(raw: bytes) -> str:
             if info.file_size > MAX_UPLOAD_BYTES:
                 raise ParseError("DOCX expands beyond the 25 MB text limit")
             xml = zf.read(info)
+    except ParseError:
+        raise
     except (KeyError, zipfile.BadZipFile) as exc:
         raise ParseError("Not a valid .docx file (bad zip container)") from exc
+    except Exception as exc:  # noqa: BLE001 - damaged streams raise zlib.error/EOFError
+        raise ParseError(
+            f"Not a valid .docx file ({type(exc).__name__}). The archive is damaged "
+            "or uses an unsupported compression method."
+        ) from exc
 
     try:
         root = ET.fromstring(xml)
@@ -142,9 +167,10 @@ def extract_text_from_bytes(raw: bytes, filename: str) -> dict:
 
     notes: dict = {}
     if ext == ".pdf":
-        text, failed_pages = _extract_pdf(raw)
+        text, failed_pages, total_pages = _extract_pdf(raw)
         if failed_pages:
             notes["pages_failed"] = failed_pages
+            notes["pages_total"] = total_pages
     elif ext == ".docx":
         text = _extract_docx(raw)
     elif ext in TEXT_EXTENSIONS or ext == "":

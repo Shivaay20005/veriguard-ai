@@ -191,7 +191,19 @@ async def analyze_file(
     if file.size is not None and file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(400, "File exceeds the 25 MB upload limit")
 
-    raw = await file.read()
+    # Read in bounded chunks as well: a missing or lying size must not pull an
+    # oversized body into memory just to reject it one line later.
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(400, "File exceeds the 25 MB upload limit")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
     try:
         parsed = await run_in_threadpool(
             extract_text_from_bytes, raw, file.filename or "upload.txt"
@@ -211,6 +223,7 @@ async def analyze_file(
     file_block = {k: parsed[k] for k in ("filename", "extension", "chars", "words", "lines")}
     if parsed.get("notes"):
         file_block["notes"] = parsed["notes"]
+        result.setdefault("telemetry", {})["notes"] = parsed["notes"]
     result["file"] = file_block
     _remember(result)
     return result

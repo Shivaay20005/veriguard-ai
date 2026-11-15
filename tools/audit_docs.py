@@ -157,8 +157,8 @@ def main() -> int:
     for stale in ("132 checks", "169 checks", "105 checks", "135 checks",
                   "40 marks", "0.780", "0.688", "0.9605", "0.7346"):
         check(f"no stale token in live docs: {stale}", stale not in LIVE and stale not in GUIDE)
-    check("README counts 187/241", "**187**" in README and "**241**" in README)
-    check("guide counts 187/241", "187 offline checks" in GUIDE and "241 with live API" in GUIDE)
+    check("README counts 193/247", "**193**" in README and "**247**" in README)
+    check("guide counts 193/247", "193 offline checks" in GUIDE and "247 with live API" in GUIDE)
     check("guide has 3.7", "3.7 Advanced signals" in GUIDE)
     check("guide names every new family",
           all(word in GUIDE for word in ("Punctuation skeleton", "Transport characters",

@@ -210,6 +210,15 @@ def strip_line_markers(text: str) -> str:
     return "\n".join(_strip_one(line) for line in _lines(text))
 
 
+def strip_urls_and_images(text: str) -> str:
+    """Remove links and markdown images before counting prose.
+
+    A bare-URL paste is not an essay: the featurizer harvests the host and path
+    as English tokens, so forty links cleared the word floor and scored 0.83.
+    """
+    return "\n".join(URL_RE.sub(" ", _strip_images(line)) for line in _lines(text))
+
+
 def _opening(text: str) -> str:
     lines = [line for line in _lines(text) if line.strip()][:PREAMBLE_WINDOW_LINES]
     return "\n".join(lines)[:PREAMBLE_WINDOW_CHARS]
