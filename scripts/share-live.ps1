@@ -57,26 +57,31 @@ if (Test-PortOpen $Port) {
 Remove-Item $tunnelOut, $tunnelErr -ErrorAction SilentlyContinue
 if (-not $reuseServer) { Remove-Item $serverOut, $serverErr -ErrorAction SilentlyContinue }
 
-Write-Host "[veriguard] starting server on http://127.0.0.1:$Port ..." -ForegroundColor Cyan
-$server = Start-Process -FilePath "python" `
-    -ArgumentList "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "$Port" `
-    -RedirectStandardOutput $serverOut -RedirectStandardError $serverErr `
-    -PassThru -WindowStyle Hidden
+if ($reuseServer) {
+    Write-Host "[veriguard] reusing the server already on http://127.0.0.1:$Port" -ForegroundColor Green
+    $server = $null
+} else {
+    Write-Host "[veriguard] starting server on http://127.0.0.1:$Port ..." -ForegroundColor Cyan
+    $server = Start-Process -FilePath "python" `
+        -ArgumentList "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "$Port" `
+        -RedirectStandardOutput $serverOut -RedirectStandardError $serverErr `
+        -PassThru -WindowStyle Hidden
 
-$ready = $false
-for ($i = 0; $i -lt 90; $i++) {
-    Start-Sleep -Milliseconds 1000
-    if ($server.HasExited) {
-        Get-Content $serverErr -Tail 30 -ErrorAction SilentlyContinue
-        throw "server exited before it was ready (see logs\share-server.err.log)"
+    $ready = $false
+    for ($i = 0; $i -lt 90; $i++) {
+        Start-Sleep -Milliseconds 1000
+        if ($server.HasExited) {
+            Get-Content $serverErr -Tail 30 -ErrorAction SilentlyContinue
+            throw "server exited before it was ready (see logs\share-server.err.log)"
+        }
+        try {
+            $health = Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 3
+            if ($health.ready) { $ready = $true; break }
+        } catch { }
     }
-    try {
-        $health = Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 3
-        if ($health.ready) { $ready = $true; break }
-    } catch { }
+    if (-not $ready) { throw "server did not become ready in 90s (see logs\share-server.err.log)" }
+    Write-Host "[veriguard] models loaded." -ForegroundColor Green
 }
-if (-not $ready) { throw "server did not become ready in 90s (see logs\share-server.err.log)" }
-Write-Host "[veriguard] models loaded." -ForegroundColor Green
 
 Write-Host "[veriguard] opening public tunnel on 443..." -ForegroundColor Cyan
 $tunnel = Start-Process -FilePath "ssh" `
@@ -116,12 +121,12 @@ Write-Host "  Local:    http://127.0.0.1:$Port" -ForegroundColor DarkGray
 Write-Host "  Link is also saved to logs\share-link.txt" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "  Keep this window open. Ctrl+C stops sharing." -ForegroundColor Yellow
-Write-Host "  Stale processes if Ctrl+C leaves them: taskkill /PID $($server.Id) /PID $($tunnel.Id) /F" -ForegroundColor DarkGray
+Write-Host "  Stale processes if Ctrl+C leaves them: taskkill /PID $($tunnel.Id) $(if ($server) { "/PID $($server.Id)" }) /F" -ForegroundColor DarkGray
 
 try {
     while ($true) {
         Start-Sleep -Seconds 3
-        if ($server.HasExited) { throw "server stopped unexpectedly (see logs\share-server.err.log)" }
+        if ($server -and $server.HasExited) { throw "server stopped unexpectedly (see logs\share-server.err.log)" }
         if ($tunnel.HasExited) { throw "tunnel stopped unexpectedly (see logs\share-tunnel.err.log)" }
     }
 } finally {
