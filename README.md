@@ -655,7 +655,7 @@ The sweep curves, the descending train/validation loss trace and the tree-depth 
 | linguistic only (8) | 8 | 0.8454 | ±0.0548 |
 | tells only (16) | 16 | 0.7298 | ±0.0318 |
 
-The closed-class and readability block is the largest gain available from hand-measured features, and it clears the fold-to-fold noise. The sixteen tell densities this ablation tests do not: the whole block moves the dense-only AUC from 0.8905 to 0.8964, inside one standard deviation. They are computed and displayed as evidence, not scored by the model that ships.
+The closed-class and readability block is the largest gain available from hand-measured features, and it clears the fold-to-fold noise. The sixteen tell densities this ablation tests do not: the whole block moves the dense-only AUC from 0.8899 to 0.8879, inside one standard deviation. They are computed and displayed as evidence, not scored by the model that ships.
 
 Strongest single measurements (univariate ROC-AUC on the training matrix):
 
@@ -816,6 +816,28 @@ The gate fired on **0 of 1,105 human essays (0.00%)** and **40 of 1,629 AI essay
 | 0.80 | 0.181% | 0.181% | 61.387% | 63.045% | +0 |
 
 Documents moved: 0 human, 27 AI (mean lift +0.000 pts on human documents, +0.358 pts on AI). **Verdict recorded by the run:** bounded: gate fires on 0.00% of human and 2.46% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +1.66 pts.
+
+### Humanizer benchmark — Phase 4a baseline
+
+`python -m tools.measure_humanizer` mirrors `research/humanizer-bench.js`: it loads the 2,572-row `wasitaigeneratedcom/ai-detector-benchmark-2026-09` table, keeps its 1,595 usable rows, takes the same deterministic even sample (300 humanized / 120 raw AI / 120 human) and scores each document through the shipped `Analyzer.analyze(mode="auto")` path that `POST /analyze` calls. A document is flagged when the shipped score is at least 0.80; brackets are 95 % percentile bootstrap CIs (1,000 resamples, seed 42).
+
+| Group | n | Mean score | Flagged ≥ 0.80 (95% CI) | Reliable n |
+|---|---:|---:|---|---:|
+| Human (benchmark) | 120 | 40.48% | 15.83% · 10.0–22.5% | 54 |
+| Raw AI | 120 | 78.28% | 64.17% · 55.0–72.5% | 29 |
+| Humanized | 300 | 57.85% | 33.00% · 28.0–38.3% | 144 |
+
+| Humanizer | n | Mean score | Flagged ≥ 0.80 (95% CI) |
+|---|---:|---:|---|
+| stealthgpt | 67 | 35.10% | 10.45% · 3.0–17.9% |
+| undetectedgpt | 48 | 56.59% | 16.67% · 8.3–29.2% |
+| cleverhumanizer | 60 | 60.84% | 33.33% · 21.7–45.0% |
+| rephrasy | 44 | 63.46% | 45.45% · 31.8–61.4% |
+| writehuman | 35 | 66.11% | 57.14% · 40.0–71.4% |
+| undetectableai | 1 | 66.33% | 0.00% · 0.0–0.0% |
+| walterwrites | 45 | 76.95% | 53.33% · 37.8–68.9% |
+
+**What the baseline says.** Raw AI is flagged at 0.80 on **64.17%** (77/120) and humanized text on **33.00%** (99/300) — a drop of **31.17 points** at the same threshold. That gap is what a paraphrase-aware head would have to close; no such head is trained here and this artifact makes no detection claim about humanizers. Read the limits plainly: the benchmark humans are flagged at **15.83%** (19/120), far above the grouped-split false-accusation rate, because these are short, diverse web samples (only 54 of 120 reach the 300-word reliability floor) and the domain differs from the training corpus. Per-humanizer counts are small (one arm has n=1), so the CIs are wide; the table is a baseline for the next phase, not a product claim.
 
 Full training run on this machine: **342.6 s**.
 <!-- RESULTS-END -->
@@ -1293,6 +1315,7 @@ reader can re-run the proof instead of trusting the paragraph.
 | 2026-11-16 | **Second red-team pass: corrupt containers and the English gate** — pypdf open failures and damaged DOCX streams become `ParseError` (HTTP 400) instead of 500; the gate measures the English *share* of words after stripping links, so 35 English words inside 400 Hindi ones and bare-URL pastes are refused instead of scored; a syntactically valid but non-object `evaluation_report.json` fails closed; the upload cap is enforced in a bounded chunked read; failed PDF pages reach `telemetry` and the text report | The first pass hardened the happy path; this one closed the paths where a user-supplied file or a bad artifact produced a 500, or a confident number about content the model cannot read. The live API reproduced four 500s (`PdfStreamError`, `FileNotDecryptedError`, `zlib.error`, `NotImplementedError`) before the fix | `verify.py` **193 / 193** offline, **247 / 247** with `--api`; corrupt PDF/DOCX → `ParseError`; 35 English + 400 Hindi refused (`Only 35 of 435`); 40 bare URLs refused; uploaded files still hit `/health` in **0.217 s** during a 5.6 s analysis |
 | 2026-12-17 | **Group-disjoint split, bootstrap CIs and honest holdout** — `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` fold 0; prompt group / Codeforces problem preserved through normalisation; `modern_llm_2026.csv` excluded from training and measured as a separate holdout (640 pre-2022 human docs from three sources + 56 modern-AI essays from five generators); every headline rate carries a 95 % percentile bootstrap CI (1,000 resamples, seed 42) | A random row split leaked prompt families into test, and the pre-2022 human documents sat inside training, so neither held-out accuracy nor a pre-LLM false-accusation rate was honest | Essay 16,000 → **13,266 train / 2,734 test** (1,105 human / 1,629 AI), code 7,224 → **5,779 / 1,445**; essay LogReg **91.70 %**, F1 **0.928**, AUC **0.972** [0.966–0.977]; ensemble AUC **0.9620** [0.9557, 0.9680]; band 0.80 FPR **0.18 %** / recall **61.39 %** / precision **99.80 %**; holdout 640 docs **33.9 %** flagged @0.80, 310 ≥300-word units **23.5 %** false-accusation rate, 77 reliable docs **7.8 %**, 56 modern-AI essays recall **100 %**; `models/evaluation_report.json`, `models/holdout_report.json`; all measurement tools re-run on the grouped split |
 | 2026-12-17 | **Phase 1 Option A report parity** — prose-only segment units, sentence flag at 0.80, 20 % document rule (`*%` / `inconclusive` below it), 300-word essay / 12-line code reliability floor, 30-word hard refusal; smoothed ±3-sentence dense-head logits shifted so the mean prose logit equals the document logit; mirrored in the offline browser heuristic, UI and `.txt` / `.csv` reports | The report shape now matches the Turnitin-style reference without training a separate segment model, and non-prose units can no longer inflate the prose denominator | `models/segment_report.json` all six acceptance tests pass (417-word AI essay band `ai` 100 %; human holdout unit recorded false positive 93.95 % doc / 100 % report; numbered fixture **29.93 % → 80.00 %**, identical under pre-Phase-1 `predict.py`; 121 words → `reliable: false`; 25 words refused; bullets 10 units → 6 prose / 4 non-prose); `verify.py` **209 / 209** offline; `tools/check_frontend_offline.py` **15 / 15**; `tools/audit_docs.py` **73 assertions, 0 failed** |
+| 2026-12-17 | **Phase 4a humanizer baseline** — `tools/measure_humanizer.py` mirrors `research/humanizer-bench.js` on the 2026-09 benchmark (2,572 rows, 1,595 usable; deterministic even sample 300 humanized / 120 raw AI / 120 human), scoring every document through the shipped `Analyzer.analyze(mode="auto")` path with 95 % bootstrap CIs | The paraphrase gap had to be measured before any paraphrase-aware head is proposed; this is the baseline that phase would have to improve | Raw AI flagged at 0.80 **64.17 %** [55.0–72.5] (77/120); humanized **33.00 %** [28.0–38.3] (99/300) — a **31.17-point** drop; benchmark human false-flag rate **15.83 %** [10.0–22.5] (19/120; only 54/120 reliable, so the limitation is stated plainly); per-humanizer table in §10; `models/humanizer_measurements.json` |
 
 **How to keep this file honest.** After a code change that alters behaviour, run:
 
@@ -1305,6 +1328,7 @@ python -m tools.measure_code_tells         # code structure, only if that code c
 python -m tools.measure_formulaic          # formulaic gate rates and operating-point cost
 python -m tools.measure_holdout            # pre-2022 human + 2026 AI holdout with CIs
 python -m tools.measure_segment_report     # Phase 1 report-parity acceptance tests
+python -m tools.measure_humanizer          # Phase 4a humanizer benchmark baseline
 python tools/check_frontend_offline.py     # browser offline heuristic ↔ Python parity (needs Node)
 python verify.py                           # 209 offline contract + README checks
 python verify.py --api http://127.0.0.1:8000   # --api adds the live API checks

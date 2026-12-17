@@ -28,6 +28,7 @@ fx = json.loads((ROOT / "models" / "forensic_measurements.json").read_text(encod
 code = json.loads((ROOT / "models" / "code_tell_measurements.json").read_text(encoding="utf-8"))
 comp = json.loads((ROOT / "models" / "compression_measurements.json").read_text(encoding="utf-8"))
 formulaic = json.loads((ROOT / "models" / "formulaic_measurements.json").read_text(encoding="utf-8"))
+humanizer = json.loads((ROOT / "models" / "humanizer_measurements.json").read_text(encoding="utf-8"))
 
 fx_rows = {row["signal"]: row for row in fx["signals"]}
 code_rows = {row["signal"]: row for row in code["signals"]}
@@ -152,10 +153,22 @@ def main() -> int:
     check("guide documents the provenance scan",
           "(f) Invisible characters" in GUIDE and "U+200B" in GUIDE and "suspicious" in GUIDE)
 
+    # --- Humanizer benchmark (Phase 4a) -----------------------------------------
+    hgroups = {g["group"]: g for g in humanizer["groups"]}
+    check("README names humanizer dataset", humanizer["dataset"] in README)
+    for key in ("human", "ai_raw", "humanized"):
+        rate = hgroups[key]["pct_flagged_at_80"]
+        check(f"README humanizer {key} flagged rate {rate:.2f}%",
+              f"{rate:.2f}%" in README, f"{rate}")
+    check("README humanizer per-tool table",
+          all(h["humanizer"] in README for h in humanizer["humanizers"]))
+    check("README states humanizer baseline limitation",
+          "Phase 4a baseline" in README and "no such head is trained" in README)
+
     # --- Publication hygiene -----------------------------------------------------
     LIVE = README.replace(HISTORY, "")
     for stale in ("132 checks", "169 checks", "105 checks", "135 checks",
-                  "40 marks", "0.780", "0.9605", "0.7346"):
+                  "40 marks", "0.780", "0.9605", "0.7346", "0.8905", "0.8964"):
         check(f"no stale token in live docs: {stale}", stale not in LIVE and stale not in GUIDE)
     check("README counts 209 offline", "**209** offline checks" in README)
     check("guide counts 209 offline", "209 offline checks" in GUIDE and "--api adds the live API checks" in GUIDE)

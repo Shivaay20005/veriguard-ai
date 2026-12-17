@@ -25,6 +25,7 @@ CODE_TELLS = Path("models/code_tell_measurements.json")
 FORMULAIC = Path("models/formulaic_measurements.json")
 HOLDOUT = Path("models/holdout_report.json")
 SEGMENT = Path("models/segment_report.json")
+HUMANIZER = Path("models/humanizer_measurements.json")
 BEGIN = "<!-- RESULTS-BEGIN -->"
 END = "<!-- RESULTS-END -->"
 
@@ -329,12 +330,15 @@ def main() -> None:
         for name, result in ablation["cv_logreg"].items():
             add(f"| {name} | {result['features']} | {result['auc']:.4f} | ±{result['sd']:.4f} |")
         add("")
+        base_row = ablation["cv_logreg"]["base (8)"]
+        tells_row = ablation["cv_logreg"]["base + tells (24)"]
         add(
             "The closed-class and readability block is the largest gain available from "
             "hand-measured features, and it clears the fold-to-fold noise. The sixteen tell "
             "densities this ablation tests do not: the whole block moves the dense-only AUC "
-            "from 0.8905 to 0.8964, inside one standard deviation. They are computed and "
-            "displayed as evidence, not scored by the model that ships."
+            f"from {base_row['auc']:.4f} to {tells_row['auc']:.4f}, inside one standard "
+            "deviation. They are computed and displayed as evidence, not scored by the model "
+            "that ships."
         )
         add("")
         add("Strongest single measurements (univariate ROC-AUC on the training matrix):")
@@ -686,6 +690,65 @@ def main() -> None:
             f"{moved.get('mean_lift_human', 0):+.3f} pts on human documents, "
             f"{moved.get('mean_lift_ai', 0):+.3f} pts on AI). "
             f"**Verdict recorded by the run:** {form.get('verdict')}."
+        )
+        add("")
+
+    if HUMANIZER.exists():
+        hz = json.loads(HUMANIZER.read_text(encoding="utf-8"))
+        meta = hz["meta"]
+        groups = {g["group"]: g for g in hz["groups"]}
+        raw_g, hum_g, hz_g = groups["ai_raw"], groups["human"], groups["humanized"]
+
+        def flagged_cell(row: dict) -> str:
+            rate = row.get("pct_flagged_at_80")
+            ci = row.get("pct_flagged_at_80_ci95") or [0.0, 0.0]
+            if rate is None:
+                return "—"
+            return f"{rate:.2f}% · {ci[0] * 100:.1f}–{ci[1] * 100:.1f}%"
+
+        add("### Humanizer benchmark — Phase 4a baseline")
+        add("")
+        add(
+            "`python -m tools.measure_humanizer` mirrors `research/humanizer-bench.js`: it "
+            f"loads the {meta['total_rows']:,}-row `{meta['dataset']}` table, keeps its "
+            f"{meta['usable']:,} usable rows, takes the same deterministic even sample "
+            f"({meta['sampled']['humanized']} humanized / {meta['sampled']['ai_raw']} raw AI / "
+            f"{meta['sampled']['human']} human) and scores each document through the shipped "
+            "`Analyzer.analyze(mode=\"auto\")` path that `POST /analyze` calls. A document is "
+            f"flagged when the shipped score is at least {meta['flag_at']:.2f}; brackets are "
+            "95 % percentile bootstrap CIs (1,000 resamples, seed 42)."
+        )
+        add("")
+        add("| Group | n | Mean score | Flagged ≥ 0.80 (95% CI) | Reliable n |")
+        add("|---|---:|---:|---|---:|")
+        for label, row in (("Human (benchmark)", hum_g), ("Raw AI", raw_g), ("Humanized", hz_g)):
+            add(
+                f"| {label} | {row['scored']} | {row['mean_ai_percent']:.2f}% | "
+                f"{flagged_cell(row)} | {row['reliable_n']} |"
+            )
+        add("")
+        add("| Humanizer | n | Mean score | Flagged ≥ 0.80 (95% CI) |")
+        add("|---|---:|---:|---|")
+        for row in hz["humanizers"]:
+            add(
+                f"| {row['humanizer']} | {row['scored']} | {row['mean_ai_percent']:.2f}% | "
+                f"{flagged_cell(row)} |"
+            )
+        add("")
+        add(
+            f"**What the baseline says.** Raw AI is flagged at 0.80 on **{raw_g['pct_flagged_at_80']:.2f}%** "
+            f"({raw_g['flagged_at_80']}/{raw_g['scored']}) and humanized text on "
+            f"**{hz_g['pct_flagged_at_80']:.2f}%** ({hz_g['flagged_at_80']}/{hz_g['scored']}) — "
+            f"a drop of **{hz['verdict']['absolute_drop_points']:.2f} points** at the same threshold. "
+            "That gap is what a paraphrase-aware head would have to close; no such head is trained "
+            "here and this artifact makes no detection claim about humanizers. Read the limits "
+            f"plainly: the benchmark humans are flagged at **{hum_g['pct_flagged_at_80']:.2f}%** "
+            f"({hum_g['flagged_at_80']}/{hum_g['scored']}), far above the grouped-split "
+            "false-accusation rate, because these are short, diverse web samples (only "
+            f"{hum_g['reliable_n']} of {hum_g['scored']} reach the 300-word reliability floor) and "
+            "the domain differs from the training corpus. Per-humanizer counts are small "
+            "(one arm has n=1), so the CIs are wide; the table is a baseline for the next phase, "
+            "not a product claim."
         )
         add("")
 
