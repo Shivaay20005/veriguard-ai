@@ -119,8 +119,8 @@ def main() -> None:
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "split": {"documents": int(len(texts)), "test_size": C.TEST_SIZE,
-                  "random_state": C.RANDOM_STATE},
+        "split": {"documents": int(len(texts)), "strategy": C.SPLIT_STRATEGY,
+                  "group_disjoint": True, "random_state": C.RANDOM_STATE},
         "method": {
             "punctuation": "counts and Shannon entropy over the punctuation skeleton",
             "transport": "zero-width, non-breaking space, smart-quote and spacing counts",

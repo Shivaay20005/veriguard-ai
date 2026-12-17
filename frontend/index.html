@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="styles.css?v=2026-11-15i" />
+<link rel="stylesheet" href="styles.css?v=2026-12-17a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -197,6 +197,22 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
         <span class="stat-value" id="stat-mode">—</span>
       </div>
     </div>
+
+    <div class="parity-grid" id="parity-grid" hidden>
+      <div class="parity-item">
+        <span class="parity-label">Document model</span>
+        <span class="parity-value" id="parity-document">—</span>
+        <span class="parity-note">whole-text classifier · the score above</span>
+      </div>
+      <div class="parity-item">
+        <span class="parity-label">Flagged sentences</span>
+        <span class="parity-value" id="parity-flagged">—</span>
+        <span class="parity-note" id="parity-flagged-note">prose sentences at 80%+ · 20% rule</span>
+      </div>
+    </div>
+    <p class="reliability-banner" id="reliability-banner" hidden>
+      Under 300 words: the sentence aggregate is not a document verdict.
+    </p>
 
     <div class="export-row">
       <button class="btn btn-small" id="export-txt" disabled>
@@ -490,40 +506,40 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
               </li>
               <li>
                 <span class="pipe-model"><strong>Logistic regression</strong><em>adds up the weighted signals</em></span>
-                <span class="pipe-metric">91.3<small>essay</small></span>
-                <span class="pipe-metric">71.6<small>code</small></span>
-                <span class="pipe-metric">0.91<small>weight</small></span>
-              </li>
-              <li>
-                <span class="pipe-model"><strong>Naive Bayes</strong><em>counts words typical of each class</em></span>
-                <span class="pipe-metric">88.3<small>essay</small></span>
-                <span class="pipe-metric">71.5<small>code</small></span>
-                <span class="pipe-metric">0.87<small>weight</small></span>
+                <span class="pipe-metric">91.7<small>essay</small></span>
+                <span class="pipe-metric">71.1<small>code</small></span>
+                <span class="pipe-metric">0.93<small>weight</small></span>
               </li>
               <li>
                 <span class="pipe-model"><strong>Nearest neighbours</strong><em>compares with the closest known texts</em></span>
                 <span class="pipe-metric">87.3<small>essay</small></span>
-                <span class="pipe-metric">60.6<small>code</small></span>
-                <span class="pipe-metric">0.87<small>weight</small></span>
+                <span class="pipe-metric">59.6<small>code</small></span>
+                <span class="pipe-metric">0.89<small>weight</small></span>
               </li>
               <li>
                 <span class="pipe-model"><strong>Decision tree</strong><em>a chain of yes/no rules</em></span>
-                <span class="pipe-metric">86.4<small>essay</small></span>
-                <span class="pipe-metric">65.1<small>code</small></span>
-                <span class="pipe-metric">0.86<small>weight</small></span>
+                <span class="pipe-metric">83.5<small>essay</small></span>
+                <span class="pipe-metric">63.5<small>code</small></span>
+                <span class="pipe-metric">0.85<small>weight</small></span>
+              </li>
+              <li>
+                <span class="pipe-model"><strong>Naive Bayes</strong><em>counts words typical of each class</em></span>
+                <span class="pipe-metric">81.3<small>essay</small></span>
+                <span class="pipe-metric">71.3<small>code</small></span>
+                <span class="pipe-metric">0.82<small>weight</small></span>
               </li>
               <li>
                 <span class="pipe-model"><strong>Gaussian NB</strong><em>Bayes, assuming a bell curve</em></span>
-                <span class="pipe-metric">78.7<small>essay</small></span>
-                <span class="pipe-metric">63.9<small>code</small></span>
-                <span class="pipe-metric">0.78<small>weight</small></span>
+                <span class="pipe-metric">78.5<small>essay</small></span>
+                <span class="pipe-metric">60.6<small>code</small></span>
+                <span class="pipe-metric">0.79<small>weight</small></span>
               </li>
             </ul>
-            <p class="pipe-foot">Checked on 3,200 held-out essays at the same 80% flag line:
-            the average wrongly flags <strong>0.38%</strong> of human essays, against
-            <strong>0.94%</strong> for the best single model and 6.00% for the tree alone. It
-            gives up recall to do that — 66.7% against 70.8% — because a false accusation costs
-            more than a missed flag.</p>
+            <p class="pipe-foot">Checked on 2,734 held-out essays (group-disjoint split) at the
+            same 80% flag line: the average wrongly flags <strong>0.18%</strong> of human
+            essays, against <strong>0.63%</strong> for the best single model and 5.88% for the
+            tree alone. It gives up recall to do that — 61.4% against 75.9% — because a false
+            accusation costs more than a missed flag.</p>
           </li>
         </ol>
 
@@ -614,6 +630,6 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
 <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
-<script src="app.js?v=2026-11-15e"></script>
+<script src="app.js?v=2026-12-17a"></script>
 </body>
 </html>

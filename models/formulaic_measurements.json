@@ -1,9 +1,11 @@
 {
-  "generated_at": "2026-11-15T01:08:41+00:00",
+  "generated_at": "2026-12-17T09:48:04+00:00",
   "split": {
-    "documents": 3200,
-    "human": 1600,
-    "ai": 1600
+    "documents": 2734,
+    "human": 1105,
+    "ai": 1629,
+    "strategy": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out",
+    "group_disjoint": true
   },
   "policy": {
     "min_words": 120,
@@ -22,173 +24,171 @@
     {
       "signal": "score",
       "label": "gate score",
-      "auc": 0.5815,
-      "human_mean": 0.0047,
-      "ai_mean": 0.0193,
-      "human_nonzero": 13.5,
-      "ai_nonzero": 29.0,
-      "documents": 3200
-    },
-    {
-      "signal": "starters.ratio",
-      "label": "repeated-starter share",
-      "auc": 0.5637,
-      "human_mean": 0.0469,
-      "ai_mean": 0.0953,
-      "human_nonzero": 24.5,
-      "ai_nonzero": 34.0625,
-      "documents": 3200
-    },
-    {
-      "signal": "shape.short_sentence_ratio",
-      "label": "short-sentence share",
-      "auc": 0.4681,
-      "human_mean": 0.0544,
-      "ai_mean": 0.0492,
-      "human_nonzero": 50.4375,
-      "ai_nonzero": 42.625,
-      "documents": 3200
+      "auc": 0.5852,
+      "human_mean": 0.0042,
+      "ai_mean": 0.0264,
+      "human_nonzero": 12.3077,
+      "ai_nonzero": 28.4223,
+      "documents": 2734
     },
     {
       "signal": "shape.one_line_ratio",
       "label": "one-line paragraph share",
-      "auc": 0.5273,
-      "human_mean": 0.0898,
-      "ai_mean": 0.1027,
-      "human_nonzero": 27.9375,
-      "ai_nonzero": 33.8125,
-      "documents": 3200
+      "auc": 0.4315,
+      "human_mean": 0.1419,
+      "ai_mean": 0.0806,
+      "human_nonzero": 37.7376,
+      "ai_nonzero": 26.151,
+      "documents": 2734
+    },
+    {
+      "signal": "shape.short_sentence_ratio",
+      "label": "short-sentence share",
+      "auc": 0.4403,
+      "human_mean": 0.0586,
+      "ai_mean": 0.0496,
+      "human_nonzero": 55.6561,
+      "ai_nonzero": 40.4543,
+      "documents": 2734
+    },
+    {
+      "signal": "starters.ratio",
+      "label": "repeated-starter share",
+      "auc": 0.5526,
+      "human_mean": 0.0454,
+      "ai_mean": 0.0848,
+      "human_nonzero": 24.7059,
+      "ai_nonzero": 31.7986,
+      "documents": 2734
     },
     {
       "signal": "preamble.count",
       "label": "preamble hits",
-      "auc": 0.505,
+      "auc": 0.512,
       "human_mean": 0.0,
-      "ai_mean": 0.01,
+      "ai_mean": 0.0239,
       "human_nonzero": 0.0,
-      "ai_nonzero": 1.0,
-      "documents": 3200
+      "ai_nonzero": 2.3941,
+      "documents": 2734
     },
     {
       "signal": "numbered.ratio",
       "label": "enumerator line share",
-      "auc": 0.5034,
-      "human_mean": 0.0003,
-      "ai_mean": 0.0038,
-      "human_nonzero": 0.125,
-      "ai_nonzero": 0.8125,
-      "documents": 3200
+      "auc": 0.5068,
+      "human_mean": 0.0,
+      "ai_mean": 0.0057,
+      "human_nonzero": 0.0,
+      "ai_nonzero": 1.3505,
+      "documents": 2734
     },
     {
       "signal": "numbered.run_ratio",
       "label": "consecutive-run share",
-      "auc": 0.5034,
-      "human_mean": 0.0013,
-      "ai_mean": 0.0078,
-      "human_nonzero": 0.125,
-      "ai_nonzero": 0.8125,
-      "documents": 3200
+      "auc": 0.5068,
+      "human_mean": 0.0,
+      "ai_mean": 0.0133,
+      "human_nonzero": 0.0,
+      "ai_nonzero": 1.3505,
+      "documents": 2734
     },
     {
       "signal": "headers.count",
       "label": "Part/Section headers",
-      "auc": 0.5003,
+      "auc": 0.5006,
       "human_mean": 0.0,
-      "ai_mean": 0.0037,
+      "ai_mean": 0.0061,
       "human_nonzero": 0.0,
-      "ai_nonzero": 0.0625,
-      "documents": 3200
+      "ai_nonzero": 0.1228,
+      "documents": 2734
     }
   ],
   "reasons": {
     "total": {
-      "chatbot_preamble": 15,
-      "numbered_list": 1,
-      "part_headers": 1,
-      "repeated_starters": 242
+      "chatbot_preamble": 39,
+      "part_headers": 2,
+      "repeated_starters": 187
     },
     "human": {
-      "repeated_starters": 53
+      "repeated_starters": 27
     },
     "ai": {
-      "chatbot_preamble": 15,
-      "numbered_list": 1,
-      "part_headers": 1,
-      "repeated_starters": 189
+      "chatbot_preamble": 39,
+      "part_headers": 2,
+      "repeated_starters": 160
     }
   },
   "effect": {
     "gate": {
       "human_documents": 0,
-      "ai_documents": 16,
+      "ai_documents": 40,
       "human_rate": 0.0,
-      "ai_rate": 1.0,
+      "ai_rate": 2.4555,
       "ceiling": 1.0,
       "within_ceiling": true
     },
     "moved": {
       "human_documents": 0,
-      "ai_documents": 8,
+      "ai_documents": 27,
       "mean_lift_human": 0.0,
-      "mean_lift_ai": 0.0955
+      "mean_lift_ai": 0.3584
     },
     "max_floor": 0.8,
     "thresholds": [
       {
         "threshold": 0.65,
         "before": {
-          "flagged": 1251,
-          "false_positives": 25,
-          "true_positives": 1226,
-          "false_negatives": 374,
-          "true_negatives": 1575,
-          "fpr": 1.5625,
-          "recall": 76.625,
-          "precision": 98.0016
+          "flagged": 1218,
+          "false_positives": 13,
+          "true_positives": 1205,
+          "false_negatives": 424,
+          "true_negatives": 1092,
+          "fpr": 1.1765,
+          "recall": 73.9718,
+          "precision": 98.9327
         },
         "after": {
-          "flagged": 1255,
-          "false_positives": 25,
-          "true_positives": 1230,
-          "false_negatives": 370,
-          "true_negatives": 1575,
-          "fpr": 1.5625,
-          "recall": 76.875,
-          "precision": 98.008
+          "flagged": 1235,
+          "false_positives": 13,
+          "true_positives": 1222,
+          "false_negatives": 407,
+          "true_negatives": 1092,
+          "fpr": 1.1765,
+          "recall": 75.0153,
+          "precision": 98.9474
         },
         "delta_fpr": 0.0,
-        "delta_recall": 0.25,
+        "delta_recall": 1.0435,
         "false_positives_added": 0,
-        "true_positives_added": 4
+        "true_positives_added": 17
       },
       {
         "threshold": 0.8,
         "before": {
-          "flagged": 1073,
-          "false_positives": 6,
-          "true_positives": 1067,
-          "false_negatives": 533,
-          "true_negatives": 1594,
-          "fpr": 0.375,
-          "recall": 66.6875,
-          "precision": 99.4408
+          "flagged": 1002,
+          "false_positives": 2,
+          "true_positives": 1000,
+          "false_negatives": 629,
+          "true_negatives": 1103,
+          "fpr": 0.181,
+          "recall": 61.3874,
+          "precision": 99.8004
         },
         "after": {
-          "flagged": 1080,
-          "false_positives": 6,
-          "true_positives": 1074,
-          "false_negatives": 526,
-          "true_negatives": 1594,
-          "fpr": 0.375,
-          "recall": 67.125,
-          "precision": 99.4444
+          "flagged": 1029,
+          "false_positives": 2,
+          "true_positives": 1027,
+          "false_negatives": 602,
+          "true_negatives": 1103,
+          "fpr": 0.181,
+          "recall": 63.0448,
+          "precision": 99.8056
         },
         "delta_fpr": 0.0,
-        "delta_recall": 0.4375,
+        "delta_recall": 1.6574,
         "false_positives_added": 0,
-        "true_positives_added": 7
+        "true_positives_added": 27
       }
     ]
   },
-  "verdict": "bounded: gate fires on 0.00% of human and 1.00% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +0.44 pts"
+  "verdict": "bounded: gate fires on 0.00% of human and 2.46% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +1.66 pts"
 }

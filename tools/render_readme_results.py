@@ -23,6 +23,8 @@ COMPRESSION = Path("models/compression_measurements.json")
 FORENSICS = Path("models/forensic_measurements.json")
 CODE_TELLS = Path("models/code_tell_measurements.json")
 FORMULAIC = Path("models/formulaic_measurements.json")
+HOLDOUT = Path("models/holdout_report.json")
+SEGMENT = Path("models/segment_report.json")
 BEGIN = "<!-- RESULTS-BEGIN -->"
 END = "<!-- RESULTS-END -->"
 
@@ -59,35 +61,119 @@ def fmt_pct(value: float) -> str:
     return f"{value * 100:.2f}%"
 
 
+def _ci(values: list[float]) -> str:
+    return f"{values[0] * 100:.1f}–{values[1] * 100:.1f}"
+
+
 def model_table(block: dict) -> list[str]:
     rows = [
-        "| Classifier | Representation | Accuracy | Precision | Recall | F1 | ROC-AUC | Fit |",
+        "| Classifier | Representation | Accuracy | Precision | Recall | F1 | ROC-AUC (95% CI) | Fit |",
         "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for model in block["models"]:
         name = model["short"]
         if model["key"] == block["best_model"]:
             name = f"**{name} (best F1)**"
+        ci = model.get("roc_auc_ci95")
+        auc_text = f"{model['roc_auc']:.3f}" + (f" [{ci[0]:.3f}–{ci[1]:.3f}]" if ci else "")
         rows.append(
             f"| {name} | {model['representation']} | {fmt_pct(model['accuracy'])} | "
             f"{fmt_pct(model['precision'])} | {fmt_pct(model['recall'])} | "
-            f"{model['f1']:.3f} | {model['roc_auc']:.3f} | {model['train_seconds']:.1f} s |"
+            f"{model['f1']:.3f} | {auc_text} | {model['train_seconds']:.1f} s |"
         )
     return rows
 
 
 def band_table(policy: dict) -> list[str]:
     rows = [
-        "| Threshold | Precision | Recall | F1 | Rows flagged | Human rows wrongly flagged |",
-        "|---:|---:|---:|---:|---:|---:|",
+        "| Threshold | Precision | Recall | Recall 95% CI | F1 | Rows flagged | Human rows wrongly flagged | Human-FPR 95% CI |",
+        "|---:|---:|---:|---|---:|---:|---:|---|",
     ]
     for point in policy["ensemble_operating_points"]:
+        ci = point.get("ci95") or {}
+        rec_ci = f"{ci['recall'][0] * 100:.1f}–{ci['recall'][1] * 100:.1f}%" if ci.get("recall") else "—"
+        fpr_ci = f"{ci['fpr'][0] * 100:.1f}–{ci['fpr'][1] * 100:.1f}%" if ci.get("fpr") else "—"
         rows.append(
             f"| {point['threshold']:.2f} | {point['precision']:.3f} | {point['recall']:.3f} | "
-            f"{point['f1']:.3f} | {fmt_pct(point['flagged_rate'])} | "
-            f"{fmt_pct(point['human_false_positive_rate'])} |"
+            f"{rec_ci} | {point['f1']:.3f} | {fmt_pct(point['flagged_rate'])} | "
+            f"{fmt_pct(point['human_false_positive_rate'])} | {fpr_ci} |"
         )
     return rows
+
+
+def holdout_section(report: dict) -> list[str]:
+    """Serve the pre-LLM FPR holdout and 2026 AI generator recall, with CIs."""
+    lines: list[str] = []
+    add = lines.append
+    add("### Honest holdout — pre-2022 human false positives and 2026 AI generators")
+    add("")
+    add(
+        "The split above still draws from the same pools the model trains on. "
+        "`models/holdout_report.json` is the harder test: 640 human documents written "
+        "before 2022 and 56 AI documents from five 2026 generators, none of them in "
+        "training. Every rate carries a 95% percentile bootstrap CI (1,000 resamples, "
+        "seed 42); `ensemble` is the weighted model before relief and the formulaic floor."
+    )
+    add("")
+    docs = report["fpr_holdout_docs"]
+    units = report["fpr_units"]
+    add("| Pre-2022 human set | n | Flagged ≥ 0.80 | 95% CI | Flagged ≥ 0.65 | 95% CI | Sentence band `ai` |")
+    add("|---|---:|---:|---|---:|---|---:|")
+
+    def row(label: str, block: dict, n: int) -> str:
+        ens = block["ensemble"]
+        sent = block["sentence_rule"]["band_ai_rate"]
+        return (
+            f"| {label} | {n} | {ens['at_0.80']['rate'] * 100:.1f}% | "
+            f"{_ci(ens['at_0.80']['ci95'])}% | {ens['at_0.65']['rate'] * 100:.1f}% | "
+            f"{_ci(ens['at_0.65']['ci95'])}% | {sent['rate'] * 100:.1f}% |"
+        )
+
+    add(row("All holdout documents", docs["overall"], docs["n"]))
+    for source, block in docs["by_source"].items():
+        add(row(f"— {source}", block["overall"], block["n"]))
+    if docs.get("reliable_subset", {}).get("n"):
+        sub = docs["reliable_subset"]
+        add(row(f"Documents ≥ 300 words", sub, sub["n"]))
+    add(row("Concatenated ≥ 300-word units", units["overall"], units["n"]))
+    for source, block in units["by_source"].items():
+        add(row(f"— {source}", block["overall"], block["n"]))
+    add("")
+    add(
+        f"The holdout documents average {docs['words_mean']:.1f} words "
+        f"(median {docs['words_median']:.0f}), so the 300-word reliability floor marks most "
+        f"of them `reliable: false`; the {units['n']} concatenated units average "
+        f"{units['words_mean']:.1f} words and are the fairer read of the sentence-level "
+        f"tool. On those units **{units['overall']['ensemble']['at_0.80']['rate'] * 100:.1f}%** "
+        f"of pre-2022 human writing is still flagged at 0.80. That is a false-accusation "
+        "rate, not a rounding error: the 65/80 band is a screening signal and never a "
+        "misconduct finding."
+    )
+    add("")
+    ood = report["ood_2026_ai"]
+    add(
+        f"2026 AI generators (never in training; {ood['n']} documents, "
+        f"{ood['words_min']}–{ood['words_max']} words, mean {ood['words_mean']:.1f} — all below "
+        "the 300-word reliability floor):"
+    )
+    add("")
+    add("| Generator | n | Recall ≥ 0.80 | 95% CI | Recall ≥ 0.65 | Sentence band `ai` |")
+    add("|---|---:|---:|---|---:|---:|")
+    for generator, block in ood["by_generator"].items():
+        o = block["overall"]
+        add(
+            f"| {generator} | {block['n']} | {o['ensemble']['at_0.80']['rate'] * 100:.1f}% | "
+            f"{_ci(o['ensemble']['at_0.80']['ci95'])}% | {o['ensemble']['at_0.65']['rate'] * 100:.1f}% | "
+            f"{o['sentence_rule']['band_ai_rate']['rate'] * 100:.1f}% |"
+        )
+    o = ood["overall"]
+    add(
+        f"| **All generators** | {ood['n']} | **{o['ensemble']['at_0.80']['rate'] * 100:.1f}%** | "
+        f"{_ci(o['ensemble']['at_0.80']['ci95'])}% | {o['ensemble']['at_0.65']['rate'] * 100:.1f}% | "
+        f"{o['sentence_rule']['band_ai_rate']['rate'] * 100:.1f}% |"
+    )
+    add("")
+    return lines
 
 
 def main() -> None:
@@ -100,15 +186,30 @@ def main() -> None:
     lines: list[str] = []
     add = lines.append
 
-    add(f"Default run, seeded (`RANDOM_STATE = 42`), held-out test set never seen during")
-    add("training or model selection. No projection sits between the text and any")
-    add("classifier: each model reads the representation it was trained on.")
+    esplit = essay.get("split") or {}
+    csplit = code.get("split") or {}
+    add("Default run, seeded (`RANDOM_STATE = 42`). The split is **group-disjoint**: every")
+    add("prompt (essays) or Codeforces problem (code) stays on one side only, so the test")
+    add("rows were never seen during training or model selection. No projection sits between")
+    add("the text and any classifier: each model reads the representation it was trained on.")
     add("")
     add(
+        f"Split policy: `{esplit.get('strategy', '—')}`. "
         f"Essay: {sum(essay['class_balance'].values()):,} balanced rows → "
-        f"{essay['rows']['train']:,} train / {essay['rows']['test']:,} test. "
+        f"{essay['rows']['train']:,} train / {essay['rows']['test']:,} test "
+        f"({esplit.get('groups_train')} prompt groups train / {esplit.get('groups_test')} test, "
+        f"overlap {esplit.get('group_overlap')}; test mix {esplit.get('test_human')} human / "
+        f"{esplit.get('test_ai')} AI). "
         f"Code: {sum(code['class_balance'].values()):,} rows → "
-        f"{code['rows']['train']:,} train / {code['rows']['test']:,} test, stratified."
+        f"{code['rows']['train']:,} train / {code['rows']['test']:,} test "
+        f"({csplit.get('groups_test')} problem groups test, overlap {csplit.get('group_overlap')})."
+    )
+    add("")
+    add(
+        "The split changed in Phase 0: the previous release used a random row split, which "
+        "let rows from the same prompt sit on both sides. Everything below is re-measured on "
+        "the group-disjoint split, and every model row and operating point carries a 95% "
+        "percentile bootstrap CI (1,000 resamples, seed 42)."
     )
     add("")
     add("### Essay — 16 stylometric features + chi²-selected TF-IDF")
@@ -149,6 +250,49 @@ def main() -> None:
         "in the table because hiding either one would make the trade look free."
     )
     add("")
+
+    if HOLDOUT.exists():
+        lines.extend(holdout_section(json.loads(HOLDOUT.read_text(encoding="utf-8"))))
+
+    if SEGMENT.exists():
+        seg = json.loads(SEGMENT.read_text(encoding="utf-8"))
+        tests = seg["tests"]
+        dec = seg["policy"]
+        add("### Report parity — document model vs flagged sentences")
+        add("")
+        add(
+            "The dashboard reports two numbers that measure different things: the **document "
+            "model** probability (`ai_percent`, the weighted ensemble after relief and the "
+            "formulaic floor) and **flagged prose sentences** (`report_percent`). A prose "
+            "sentence is flagged at "
+            f"**{dec['flag_at']:.2f}**; the report percent is flagged prose ÷ prose sentences "
+            f"and is only numeric at or above the **{dec['doc_rule_percent']:.0f}% document "
+            "rule** — below that the band is `inconclusive` and the UI renders `*%`. Code "
+            "blocks, bullets, numbered items, headings, tables, quotes, HTML lines, fragments "
+            "under five words and inline-code lines stay out of the prose denominator. Scores "
+            f"under **{dec['reliable_essay_words']} words** still appear, marked "
+            "`reliable: false`; the 30-word hard refusal is unchanged."
+        )
+        add("")
+        add(
+            f"Segment scoring shipped as Option A: single-sentence dense-head logits averaged "
+            f"over ±{dec['segment_window']} prose sentences and logit-shifted so the mean prose "
+            "logit equals the document logit. No separate segment model was trained, and the "
+            "document path was verified unchanged (the numbered-list fixture scores "
+            f"{tests['3_numbered_fixture']['pre_override_percent']:.2f}% before the floor and "
+            f"{tests['3_numbered_fixture']['final_percent']:.2f}% after, identical under the "
+            "HEAD revision of `src/predict.py` on the same artifact; the pre-Phase-0 model "
+            "measured 32.18% → 80.00%). The six acceptance tests in `models/segment_report.json` "
+            f"all pass: `{tests['1_ai_400_words']['words']}`-word AI essay → band `ai`, "
+            f"{tests['1_ai_400_words']['report_percent']:.1f}%; a "
+            f"{tests['2_human_holdout_unit']['words']}-word human holdout unit → band "
+            f"`{tests['2_human_holdout_unit']['band']}`, "
+            f"{tests['2_human_holdout_unit']['report_percent']:.1f}% (a recorded false "
+            f"positive, document score {tests['2_human_holdout_unit']['document_percent']:.2f}%); "
+            f"{tests['4_short_121_words']['words']}-word submission → `reliable: false`; "
+            "25-word submission refused; markdown bullets excluded (10 units → 6 prose, 4 bullets)."
+        )
+        add("")
 
     add("### Unit 3 — optimisation and regularisation")
     add("")

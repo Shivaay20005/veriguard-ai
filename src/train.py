@@ -40,7 +40,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.naive_bayes import GaussianNB, MultinomialNB
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
@@ -120,12 +120,117 @@ def build_views(featurizer, texts: list[str]) -> dict[str, object]:
 
 
 # --------------------------------------------------------------------- evaluation
-def threshold_points(proba: np.ndarray, y: np.ndarray, thresholds=(0.50, 0.65, 0.80)) -> list[dict]:
-    """Precision/recall at explicit operating points.
+def _ci95(values: list[float]) -> list[float]:
+    vals = [float(v) for v in values if v == v]
+    if not vals:
+        return [0.0, 0.0]
+    return [round(float(np.percentile(vals, 2.5)), 4), round(float(np.percentile(vals, 97.5)), 4)]
+
+
+def bootstrap_ci(
+    y: np.ndarray,
+    proba: np.ndarray,
+    *,
+    threshold: float | None = None,
+    n_boot: int = C.BOOTSTRAP_RESAMPLES,
+    seed: int = C.RANDOM_STATE,
+) -> list[float] | dict[str, list[float]]:
+    """Percentile bootstrap over held-out rows.
+
+    With threshold=None returns the 95% CI for ROC-AUC. With a threshold it
+    returns 95% CIs for human FPR, AI recall, precision and F1. The point
+    estimate is already in the report; this is only the uncertainty around it,
+    resampled with a fixed seed so the artifact is reproducible.
+    """
+    y = np.asarray(y, dtype=int)
+    proba = np.asarray(proba, dtype=float)
+    n = len(y)
+    rng = np.random.default_rng(seed)
+    aucs: list[float] = []
+    fprs: list[float] = []
+    recalls: list[float] = []
+    precs: list[float] = []
+    f1s: list[float] = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, size=n)
+        yb, pb = y[idx], proba[idx]
+        if threshold is None:
+            if len(np.unique(yb)) > 1:
+                aucs.append(float(roc_auc_score(yb, pb)))
+            continue
+        pred = pb >= threshold
+        human = yb == 0
+        ai = yb == 1
+        if human.any():
+            fprs.append(float(pred[human].mean()))
+        if ai.any():
+            recalls.append(float(pred[ai].mean()))
+            tp = int((pred & ai).sum())
+            fp = int((pred & human).sum())
+            fn = int((~pred & ai).sum())
+            precs.append(tp / (tp + fp) if (tp + fp) else 0.0)
+            f1s.append((2 * tp) / (2 * tp + fp + fn) if (2 * tp + fp + fn) else 0.0)
+    if threshold is None:
+        return _ci95(aucs)
+    return {"fpr": _ci95(fprs), "recall": _ci95(recalls), "precision": _ci95(precs), "f1": _ci95(f1s)}
+
+
+def grouped_split(df, y: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Group-disjoint, class-balanced 80/20 split (replaces the random row split).
+
+    Rows sharing a group key (essay prompt, or Codeforces problem id for code)
+    land on one side only. `StratifiedGroupKFold` with 5 folds keeps the class
+    ratio near 50/50, which a plain GroupShuffleSplit over 15-17 prompts does not
+    guarantee. Fold 0 is the held-out set; fixed seed makes it reproducible.
+    """
+    if "group" in df.columns:
+        groups = df["group"].astype(str)
+        group_source = "group"
+    elif "source" in df.columns:
+        groups = df["source"].astype(str)
+        group_source = "source"
+    else:
+        groups = pd.Series([f"row::{i}" for i in range(len(df))])
+        group_source = "row-index fallback"
+
+    splitter = StratifiedGroupKFold(
+        n_splits=C.SPLIT_FOLDS, shuffle=True, random_state=C.RANDOM_STATE
+    )
+    train_idx, test_idx = next(splitter.split(np.zeros(len(df)), y, groups))
+    g_train = set(groups.iloc[train_idx])
+    g_test = set(groups.iloc[test_idx])
+    info = {
+        "strategy": C.SPLIT_STRATEGY,
+        "group_source": group_source,
+        "n_train": int(len(train_idx)),
+        "n_test": int(len(test_idx)),
+        "train_human": int((y[train_idx] == 0).sum()),
+        "train_ai": int((y[train_idx] == 1).sum()),
+        "test_human": int((y[test_idx] == 0).sum()),
+        "test_ai": int((y[test_idx] == 1).sum()),
+        "groups_total": int(groups.nunique()),
+        "groups_train": int(len(g_train)),
+        "groups_test": int(len(g_test)),
+        "group_overlap": int(len(g_train & g_test)),
+    }
+    if len(g_test) <= 20:
+        info["test_groups"] = sorted(g_test)
+    return train_idx, test_idx, info
+
+
+def threshold_points(
+    proba: np.ndarray,
+    y: np.ndarray,
+    thresholds=(0.50, 0.65, 0.80),
+    *,
+    n_boot: int = 0,
+) -> list[dict]:
+    """Precision/recall at explicit operating points, with bootstrap CIs.
 
     The dashboard's 65 / 80 decision bands are a policy choice, so the cost of
     that choice is measured here rather than asserted: at 0.65 the classifier
-    flags fewer rows and its precision rises, at the price of recall.
+    flags fewer rows and its precision rises, at the price of recall. When
+    n_boot > 0 each operating point also carries a 95% percentile bootstrap CI.
     """
     out = []
     for t in thresholds:
@@ -133,24 +238,25 @@ def threshold_points(proba: np.ndarray, y: np.ndarray, thresholds=(0.50, 0.65, 0
         human = y == 0
         # The band's real cost is measured on the human rows specifically: a tool
         # that accuses honest writers is worse than one that misses a machine.
-        out.append(
-            {
-                "threshold": t,
-                "precision": float(precision_score(y, pred, zero_division=0)),
-                "recall": float(recall_score(y, pred, zero_division=0)),
-                "f1": float(f1_score(y, pred, zero_division=0)),
-                "flagged_rate": float(pred.mean()),
-                "human_false_positive_rate": float(pred[human].mean()) if human.any() else 0.0,
-            }
-        )
+        point = {
+            "threshold": t,
+            "precision": float(precision_score(y, pred, zero_division=0)),
+            "recall": float(recall_score(y, pred, zero_division=0)),
+            "f1": float(f1_score(y, pred, zero_division=0)),
+            "flagged_rate": float(pred.mean()),
+            "human_false_positive_rate": float(pred[human].mean()) if human.any() else 0.0,
+        }
+        if n_boot:
+            point["ci95"] = bootstrap_ci(y, proba, threshold=t, n_boot=n_boot)
+        out.append(point)
     return out
 
 
-def score_model(model, X, y) -> dict:
+def score_model(model, X, y, *, n_boot: int = 0) -> dict:
     pred = model.predict(X)
     proba = model.predict_proba(X)[:, 1]
     cm = confusion_matrix(y, pred, labels=[0, 1])
-    return {
+    result = {
         "accuracy": float(accuracy_score(y, pred)),
         "precision": float(precision_score(y, pred, zero_division=0)),
         "recall": float(recall_score(y, pred, zero_division=0)),
@@ -158,8 +264,11 @@ def score_model(model, X, y) -> dict:
         "roc_auc": float(roc_auc_score(y, proba)) if len(set(y)) > 1 else 0.5,
         "confusion_matrix": cm.astype(int).tolist(),
         "log_loss": float(log_loss(y, np.clip(proba, 1e-6, 1 - 1e-6), labels=[0, 1])),
-        "operating_points": threshold_points(proba, y),
+        "operating_points": threshold_points(proba, y, n_boot=n_boot),
     }
+    if n_boot:
+        result["roc_auc_ci95"] = bootstrap_ci(y, proba, n_boot=n_boot)
+    return result
 
 
 # ----------------------------------------------------------------- unit 3 helpers
@@ -201,14 +310,19 @@ def regularization_sweep(X_train, y_train, X_val, y_val) -> list[dict]:
 
     L1 is fitted with liblinear (sparse-friendly, exact), L2 with lbfgs. The
     non-zero coefficient counts show L1 performing feature selection as C grows.
+
+    scikit-learn 1.10 replaced `penalty` and deprecated `C` in favour of
+    `alpha = 1 / C` and `l1_ratio` (1.0 = pure L1, 0.0 = pure L2). The grid
+    below is the same C grid expressed in the new API.
     """
     out = []
     for c_value in (0.01, 0.1, 1.0, 10.0, 100.0):
+        alpha = 1.0 / c_value
         l1 = LogisticRegression(
-            C=c_value, penalty="l1", solver="liblinear", max_iter=1000, random_state=C.RANDOM_STATE
+            alpha=alpha, l1_ratio=1.0, solver="liblinear", max_iter=1000, random_state=C.RANDOM_STATE
         ).fit(X_train, y_train)
         l2 = LogisticRegression(
-            C=c_value, penalty="l2", solver="lbfgs", max_iter=800, random_state=C.RANDOM_STATE
+            alpha=alpha, l1_ratio=0.0, solver="lbfgs", max_iter=800, random_state=C.RANDOM_STATE
         ).fit(X_train, y_train)
         l1_train = float(accuracy_score(y_train, l1.predict(X_train)))
         l1_test = float(accuracy_score(y_val, l1.predict(X_val)))
@@ -263,14 +377,17 @@ def train_modality(
     texts = df["text"].astype(str).tolist()
     y = df["label"].to_numpy(dtype=int)
 
-    X_train_texts, X_test_texts, y_train, y_test = train_test_split(
-        texts,
-        y,
-        test_size=C.TEST_SIZE,
-        random_state=C.RANDOM_STATE,
-        stratify=y,
+    # Group-disjoint split: every prompt / problem stays on one side only.
+    train_idx, test_idx, split_info = grouped_split(df, y)
+    X_train_texts = [texts[i] for i in train_idx]
+    X_test_texts = [texts[i] for i in test_idx]
+    y_train, y_test = y[train_idx], y[test_idx]
+    log(
+        f"{modality}: {len(X_train_texts):,} train / {len(X_test_texts):,} test | "
+        f"groups {split_info['groups_train']} train / {split_info['groups_test']} test "
+        f"(overlap {split_info['group_overlap']}) | test human/AI "
+        f"{split_info['test_human']}/{split_info['test_ai']}"
     )
-    log(f"{modality}: {len(X_train_texts):,} train / {len(X_test_texts):,} test")
 
     featurizer = EssayFeaturizer() if is_essay else CodeFeaturizer()
     t0 = time.time()
@@ -302,7 +419,7 @@ def train_modality(
         train_seconds = time.time() - t0
 
         t0 = time.time()
-        metrics = score_model(model, Xte, y_test)
+        metrics = score_model(model, Xte, y_test, n_boot=C.BOOTSTRAP_RESAMPLES)
         predict_seconds = time.time() - t0
 
         models[key] = model
@@ -343,11 +460,16 @@ def train_modality(
         weighted += proba * w
         weight_total += w
     ensemble_proba = weighted / max(weight_total, 1e-9)
+    ensemble_auc = float(roc_auc_score(y_test, ensemble_proba)) if len(set(y_test)) > 1 else 0.5
     decision_policy = {
         "human_max": C.VERDICT_THRESHOLDS["human_max"],
         "ai_min": C.VERDICT_THRESHOLDS["ai_min"],
         "rationale": "precision-favouring bands: a false accusation costs more than a missed flag",
-        "ensemble_operating_points": threshold_points(ensemble_proba, y_test),
+        "ensemble_roc_auc": ensemble_auc,
+        "ensemble_roc_auc_ci95": bootstrap_ci(y_test, ensemble_proba),
+        "ensemble_operating_points": threshold_points(
+            ensemble_proba, y_test, n_boot=C.BOOTSTRAP_RESAMPLES
+        ),
     }
     log(
         "  bands: "
@@ -390,6 +512,7 @@ def train_modality(
 
     return {
         "modality": modality,
+        "split": split_info,
         "rows": {"train": int(len(X_train_texts)), "test": int(len(X_test_texts))},
         "class_balance": {
             "human": int((y_train == 0).sum() + (y_test == 0).sum()),

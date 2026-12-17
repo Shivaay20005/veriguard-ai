@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="styles.css?v=2026-11-15i" />
+<link rel="stylesheet" href="styles.css?v=2026-12-17a" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -76,7 +76,7 @@
       models that vote, the settings they were trained with, and the numbers they earn
       on text they have never seen.
     </p>
-    <p class="hero-note">Trained 14 November 2026 · every figure here is read from the run's own report</p>
+    <p class="hero-note">Trained 17 December 2026 · every figure here is read from the run's own report</p>
   </div>
 </header>
 
@@ -99,9 +99,9 @@
       <p class="rail-card-label">Run record</p>
       <dl class="rail-facts">
         <div><dt>Seed</dt><dd>42</dd></div>
-        <div><dt>Split</dt><dd>80 / 20</dd></div>
-        <div><dt>Full run</dt><dd>405.6 s</dd></div>
-        <div><dt>Report</dt><dd>14 Nov 2026</dd></div>
+        <div><dt>Split</dt><dd>80 / 20 grouped</dd></div>
+        <div><dt>Full run</dt><dd>342.6 s</dd></div>
+        <div><dt>Report</dt><dd>17 Dec 2026</dd></div>
       </dl>
       <p class="rail-card-note">One machine, no cloud training, no third-party AI.</p>
     </div>
@@ -135,7 +135,7 @@
             <span class="stat-label">public corpora<br />0 synthetic rows</span>
           </div>
           <div class="stat">
-            <span class="stat-val">4,645</span>
+            <span class="stat-val">4,179</span>
             <span class="stat-label">documents held out<br />never seen in training</span>
           </div>
         </div>
@@ -180,7 +180,7 @@
               </tr>
               <tr>
                 <td><code>modern_llm_2026.csv</code></td>
-                <td>Essays</td>
+                <td>Holdout only</td>
                 <td class="num">696</td>
                 <td class="num">640</td>
                 <td class="num">56</td>
@@ -200,11 +200,13 @@
 
         <p class="section-note">
           Duplicates across files are removed before balancing, so the file counts add up to
-          more than the <strong>53,861 unique</strong> essay records that survive. The essay
-          half is then capped at 8,000 rows per class and split 80 / 20. Code keeps its
-          natural 4,455 / 2,769 balance because the AI class ends at 2,769. Two of the essay
-          sources grant no redistribution right, so the training CSVs stay local and are not
-          republished.
+          more than the <strong>53,165 unique</strong> training essay records that survive. The
+          essay half is then capped at 8,000 rows per class and split 80 / 20 <strong>by prompt
+          group</strong> (no prompt appears on both sides). Code keeps its natural 4,455 / 2,769
+          balance and splits by Codeforces problem. The 2026 benchmark (640 pre-2022 humans and
+          56 modern-LLM essays) is never trained on: it is the separate honest holdout. Two of
+          the essay sources grant no redistribution right, so the training CSVs stay local and
+          are not republished.
         </p>
       </div>
     </section>
@@ -230,16 +232,56 @@
               measurement nudges the same line. It is the strongest of the five on both
               essays and code.</p>
             </div>
-            <div class="bars" aria-label="Accuracy: essays 91.3 percent, code 71.6 percent">
+            <div class="bars" aria-label="Accuracy: essays 91.7 percent, code 71.1 percent">
               <div class="bar-row">
                 <span class="bar-key">Essays</span>
-                <span class="bar-track"><span class="bar-fill" style="--v:91.3%"></span></span>
-                <span class="bar-val">91.3%</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:91.7%"></span></span>
+                <span class="bar-val">91.7%</span>
               </div>
               <div class="bar-row">
                 <span class="bar-key">Code</span>
-                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:71.6%"></span></span>
-                <span class="bar-val">71.6%</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:71.1%"></span></span>
+                <span class="bar-val">71.1%</span>
+              </div>
+            </div>
+          </li>
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Nearest neighbours <span class="model-tag">k-NN, cosine</span></h3>
+              <p>Finds the closest texts it has already seen and lets them vote. Strong on
+              essays, weaker on code, where two correct solutions can look almost identical.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 87.3 percent, code 59.6 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:87.3%"></span></span>
+                <span class="bar-val">87.3%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:59.6%"></span></span>
+                <span class="bar-val">59.6%</span>
+              </div>
+            </div>
+          </li>
+
+          <li class="model-row">
+            <div class="model-copy">
+              <h3>Decision tree <span class="model-tag">recursive splits</span></h3>
+              <p>A chain of yes / no questions about the most telling measurements. Easy to
+              read, but it memorises quickly, so its depth is capped.</p>
+            </div>
+            <div class="bars" aria-label="Accuracy: essays 83.5 percent, code 63.5 percent">
+              <div class="bar-row">
+                <span class="bar-key">Essays</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:83.5%"></span></span>
+                <span class="bar-val">83.5%</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-key">Code</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:63.5%"></span></span>
+                <span class="bar-val">63.5%</span>
               </div>
             </div>
           </li>
@@ -251,56 +293,16 @@
               separate evidence. Very fast, and careful before it calls something AI — it
               misses more AI text than the linear model does.</p>
             </div>
-            <div class="bars" aria-label="Accuracy: essays 88.3 percent, code 71.5 percent">
+            <div class="bars" aria-label="Accuracy: essays 81.3 percent, code 71.3 percent">
               <div class="bar-row">
                 <span class="bar-key">Essays</span>
-                <span class="bar-track"><span class="bar-fill" style="--v:88.3%"></span></span>
-                <span class="bar-val">88.3%</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:81.3%"></span></span>
+                <span class="bar-val">81.3%</span>
               </div>
               <div class="bar-row">
                 <span class="bar-key">Code</span>
-                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:71.5%"></span></span>
-                <span class="bar-val">71.5%</span>
-              </div>
-            </div>
-          </li>
-
-          <li class="model-row">
-            <div class="model-copy">
-              <h3>Nearest neighbours <span class="model-tag">k-NN, cosine</span></h3>
-              <p>Finds the closest texts it has already seen and lets them vote. Strong on
-              essays, weaker on code, where two correct solutions can look almost identical.</p>
-            </div>
-            <div class="bars" aria-label="Accuracy: essays 87.3 percent, code 60.6 percent">
-              <div class="bar-row">
-                <span class="bar-key">Essays</span>
-                <span class="bar-track"><span class="bar-fill" style="--v:87.3%"></span></span>
-                <span class="bar-val">87.3%</span>
-              </div>
-              <div class="bar-row">
-                <span class="bar-key">Code</span>
-                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:60.6%"></span></span>
-                <span class="bar-val">60.6%</span>
-              </div>
-            </div>
-          </li>
-
-          <li class="model-row">
-            <div class="model-copy">
-              <h3>Decision tree <span class="model-tag">recursive splits</span></h3>
-              <p>A chain of yes / no questions about the most telling measurements. Easy to
-              read, but it memorises quickly, so its depth is capped.</p>
-            </div>
-            <div class="bars" aria-label="Accuracy: essays 86.4 percent, code 65.1 percent">
-              <div class="bar-row">
-                <span class="bar-key">Essays</span>
-                <span class="bar-track"><span class="bar-fill" style="--v:86.4%"></span></span>
-                <span class="bar-val">86.4%</span>
-              </div>
-              <div class="bar-row">
-                <span class="bar-key">Code</span>
-                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:65.1%"></span></span>
-                <span class="bar-val">65.1%</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:71.3%"></span></span>
+                <span class="bar-val">71.3%</span>
               </div>
             </div>
           </li>
@@ -311,16 +313,16 @@
               <p>Assumes each measurement follows a bell curve for human text and another for
               AI text. The simplest view of the data, and the least accurate of the five.</p>
             </div>
-            <div class="bars" aria-label="Accuracy: essays 78.7 percent, code 63.9 percent">
+            <div class="bars" aria-label="Accuracy: essays 78.5 percent, code 60.6 percent">
               <div class="bar-row">
                 <span class="bar-key">Essays</span>
-                <span class="bar-track"><span class="bar-fill" style="--v:78.7%"></span></span>
-                <span class="bar-val">78.7%</span>
+                <span class="bar-track"><span class="bar-fill" style="--v:78.5%"></span></span>
+                <span class="bar-val">78.5%</span>
               </div>
               <div class="bar-row">
                 <span class="bar-key">Code</span>
-                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:63.9%"></span></span>
-                <span class="bar-val">63.9%</span>
+                <span class="bar-track"><span class="bar-fill bar-fill--code" style="--v:60.6%"></span></span>
+                <span class="bar-val">60.6%</span>
               </div>
             </div>
           </li>
@@ -358,8 +360,9 @@
             <span class="how-num" aria-hidden="true">2</span>
             <div>
               <h3>Clean, de-duplicate, and split</h3>
-              <p>80% practice, 20% test, stratified by class, seed 42. The held-out fifth
-              is opened once, at the end, and never used to choose a model.</p>
+              <p>80% practice, 20% test, split by prompt group (essays) or problem (code),
+              seed 42. No prompt or problem appears on both sides, and the held-out fifth is
+              opened once, at the end, and never used to choose a model.</p>
             </div>
           </li>
           <li>
@@ -390,23 +393,24 @@
         </ol>
 
         <dl class="spec-list">
-          <div><dt>Split</dt><dd>80 / 20, stratified, seed 42</dd></div>
+          <div><dt>Split</dt><dd>80 / 20, grouped by prompt / problem, seed 42</dd></div>
           <div><dt>Essay features</dt><dd>16 stylometric measurements + 400 chi-square terms</dd></div>
           <div><dt>Code features</dt><dd>4 line statistics + 1,200 word &amp; character terms</dd></div>
           <div><dt>Ensemble weight</dt><dd>held-out F1, floor 0.05</dd></div>
           <div><dt>Human band</dt><dd>below 0.65</dd></div>
           <div><dt>Uncertain band</dt><dd>0.65 to 0.80</dd></div>
           <div><dt>AI band</dt><dd>0.80 and above</dd></div>
-          <div><dt>Full run</dt><dd>405.6 seconds on the build machine</dd></div>
+          <div><dt>Full run</dt><dd>342.6 seconds on the build machine</dd></div>
         </dl>
 
         <div class="callout">
           <h3>The call is deliberately conservative</h3>
-          <p>At the 0.80 line, <strong>0.38%</strong> of held-out human essays and
+          <p>At the 0.80 line, <strong>0.18%</strong> of held-out human essays and
           <strong>0.22%</strong> of held-out human code files are wrongly flagged. The price
-          is recall: the essay ensemble catches <strong>66.7%</strong> of AI essays, and the
-          code ensemble only <strong>15.5%</strong> of AI code. The trade is stated here
-          rather than buried — code is a screening signal, not a verdict.</p>
+          is recall: the essay ensemble catches <strong>61.4%</strong> of AI essays, and the
+          code ensemble only <strong>17.5%</strong> of AI code. The trade is stated here
+          rather than buried — code is a screening signal, not a verdict. The separate
+          pre-2022 human holdout is harder still (see README §10).</p>
         </div>
       </div>
     </section>
@@ -438,44 +442,45 @@
             <tbody>
               <tr class="best-row">
                 <td><strong>Linear model</strong> <span class="best-tag">best</span></td>
-                <td class="num">91.3%</td>
-                <td class="num">0.910</td>
-                <td class="num">71.6%</td>
-                <td class="num">0.650</td>
+                <td class="num">91.7%</td>
+                <td class="num">0.928</td>
+                <td class="num">71.1%</td>
+                <td class="num">0.633</td>
               </tr>
               <tr>
                 <td>Naive Bayes</td>
-                <td class="num">88.3%</td>
-                <td class="num">0.873</td>
-                <td class="num">71.5%</td>
-                <td class="num">0.542</td>
+                <td class="num">81.3%</td>
+                <td class="num">0.825</td>
+                <td class="num">71.3%</td>
+                <td class="num">0.533</td>
               </tr>
               <tr>
                 <td>Nearest neighbours</td>
                 <td class="num">87.3%</td>
-                <td class="num">0.870</td>
-                <td class="num">60.6%</td>
-                <td class="num">0.499</td>
+                <td class="num">0.887</td>
+                <td class="num">59.6%</td>
+                <td class="num">0.483</td>
               </tr>
               <tr>
                 <td>Decision tree</td>
-                <td class="num">86.4%</td>
-                <td class="num">0.859</td>
-                <td class="num">65.1%</td>
-                <td class="num">0.540</td>
+                <td class="num">83.5%</td>
+                <td class="num">0.855</td>
+                <td class="num">63.5%</td>
+                <td class="num">0.581</td>
               </tr>
               <tr>
                 <td>Gaussian Bayes</td>
-                <td class="num">78.7%</td>
-                <td class="num">0.777</td>
-                <td class="num">63.9%</td>
-                <td class="num">0.336</td>
+                <td class="num">78.5%</td>
+                <td class="num">0.794</td>
+                <td class="num">60.6%</td>
+                <td class="num">0.269</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p class="section-note">Test sets: <strong>3,200 essays</strong> and
-        <strong>1,445 code files</strong>. No projection, no re-tuning on the test split.
+        <p class="section-note">Test sets: <strong>2,734 essays</strong> and
+        <strong>1,445 code files</strong>, group-disjoint from training (no prompt or problem
+        on both sides). No projection, no re-tuning on the test split.
         Code accuracy is lower on purpose — four line statistics and token frequencies are a
         thin view of a program, and the human half of the corpus is competitive code that is
         already highly templated.</p>
@@ -502,9 +507,10 @@
           register can look machine-shaped, and an AI told to write plainly may not.</li>
           <li><strong>Paraphrasing can defeat it.</strong> Rewriting through a second model is
           a known weakness of this whole class of detector.</li>
-          <li><strong>Short prose is refused.</strong> Under 30 words the tool says so instead
-          of printing a confident-looking number.</li>
-          <li><strong>Code is a screening signal.</strong> At the 0.80 line it catches 15.5% of
+          <li><strong>Short prose still scores, but is marked unreliable.</strong> Under 30
+          words the tool refuses; under 300 words it shows the score with a muted "not a
+          document verdict" warning. Code under 12 lines gets the same warning.</li>
+          <li><strong>Code is a screening signal.</strong> At the 0.80 line it catches 17.5% of
           AI code. It will let most machine-written code through.</li>
           <li><strong>Use it for triage, not punishment.</strong> A person should review the
           work before any academic action.</li>
@@ -512,8 +518,8 @@
 
         <p class="source-line">
           Source of every number: <code>models/evaluation_report.json</code>, generated
-          14 Nov 2026 22:17 UTC. Run record and rejected ideas:
-          <code>README.md</code> §8–§10.
+          17 Dec 2026 05:32 UTC (holdout: <code>models/holdout_report.json</code>). Run record
+          and rejected ideas: <code>README.md</code> §8–§10.
         </p>
       </div>
     </section>
@@ -558,7 +564,8 @@
             <span class="ref-num">03</span>
             <div class="ref-body">
               <p class="ref-cite">textsightai. <em>AI-text-detection benchmark 2026</em>. Hugging Face
-              dataset, used for the 696 modern-LLM essays.</p>
+              dataset, 696 rows (640 pre-2022 human documents and 56 modern-LLM essays) held
+              out as the honest false-positive and generator-recall test; never trained on.</p>
               <p class="ref-link"><a href="https://huggingface.co/datasets/textsightai/ai-text-detection-benchmark-2026" rel="noopener">textsightai/ai-text-detection-benchmark-2026</a></p>
             </div>
           </li>
@@ -625,6 +632,6 @@
   </p>
 </footer>
 
-<script src="models.js?v=2026-11-15e"></script>
+<script src="models.js?v=2026-12-17a"></script>
 </body>
 </html>

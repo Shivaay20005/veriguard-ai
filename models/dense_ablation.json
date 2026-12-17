@@ -1,164 +1,164 @@
 {
   "cv_logreg": {
     "base (8)": {
-      "auc": 0.89049,
-      "sd": 0.0019,
+      "auc": 0.88989,
+      "sd": 0.04607,
       "features": 8
     },
     "base + linguistic (16)": {
-      "auc": 0.908,
-      "sd": 0.00336,
+      "auc": 0.89995,
+      "sd": 0.05119,
       "features": 16
     },
     "base + tells (24)": {
-      "auc": 0.89641,
-      "sd": 0.00258,
+      "auc": 0.88788,
+      "sd": 0.04933,
       "features": 24
     },
     "base + all (32)": {
-      "auc": 0.91097,
-      "sd": 0.00354,
+      "auc": 0.90041,
+      "sd": 0.05014,
       "features": 32
     },
     "linguistic only (8)": {
-      "auc": 0.85265,
-      "sd": 0.00384,
+      "auc": 0.84537,
+      "sd": 0.05477,
       "features": 8
     },
     "tells only (16)": {
-      "auc": 0.74823,
-      "sd": 0.0067,
+      "auc": 0.72976,
+      "sd": 0.03177,
       "features": 16
     }
   },
   "univariate_auc": [
     {
       "feature": "avg_syllables_per_word",
-      "auc": 0.8048
+      "auc": 0.809
     },
     {
       "feature": "polysyllable_ratio",
-      "auc": 0.7989
+      "auc": 0.8017
     },
     {
       "feature": "avg_word_length",
-      "auc": 0.7862
+      "auc": 0.7895
     },
     {
       "feature": "function_word_ratio",
-      "auc": 0.7388
+      "auc": 0.7465
     },
     {
       "feature": "flesch_reading_ease",
-      "auc": 0.7372
+      "auc": 0.7421
     },
     {
       "feature": "burstiness_std",
-      "auc": 0.7362
+      "auc": 0.7341
     },
     {
       "feature": "ai_buzzword_score",
-      "auc": 0.7287
+      "auc": 0.7261
     },
     {
       "feature": "auxiliary_ratio",
-      "auc": 0.664
+      "auc": 0.6779
     },
     {
       "feature": "qualifier_density",
-      "auc": 0.636
-    },
-    {
-      "feature": "coord_conjunction_ratio",
-      "auc": 0.618
-    },
-    {
-      "feature": "rule_of_three_density",
-      "auc": 0.6132
+      "auc": 0.6315
     },
     {
       "feature": "pronoun_ratio",
-      "auc": 0.6096
+      "auc": 0.6184
+    },
+    {
+      "feature": "coord_conjunction_ratio",
+      "auc": 0.6177
+    },
+    {
+      "feature": "rule_of_three_density",
+      "auc": 0.6125
     },
     {
       "feature": "avg_sentence_length",
-      "auc": 0.605
+      "auc": 0.5963
     },
     {
       "feature": "punctuation_density",
-      "auc": 0.5851
+      "auc": 0.5949
     },
     {
       "feature": "type_token_ratio",
-      "auc": 0.5711
-    },
-    {
-      "feature": "preposition_ratio",
-      "auc": 0.5683
+      "auc": 0.5783
     },
     {
       "feature": "hapax_legomena_ratio",
-      "auc": 0.565
+      "auc": 0.5728
     },
     {
-      "feature": "ai_vocab_2024_density",
-      "auc": 0.562
+      "feature": "preposition_ratio",
+      "auc": 0.5717
     },
     {
       "feature": "sentence_count",
-      "auc": 0.56
+      "auc": 0.5688
+    },
+    {
+      "feature": "ai_vocab_2024_density",
+      "auc": 0.5606
     },
     {
       "feature": "ai_vocab_2023_density",
-      "auc": 0.5466
-    },
-    {
-      "feature": "participial_tail_density",
-      "auc": 0.529
+      "auc": 0.5451
     },
     {
       "feature": "plain_verb_ratio",
-      "auc": 0.5285
+      "auc": 0.5311
     },
     {
-      "feature": "simple_copula_density",
-      "auc": 0.5236
+      "feature": "participial_tail_density",
+      "auc": 0.5288
     },
     {
       "feature": "wordy_construction_density",
-      "auc": 0.5225
+      "auc": 0.5226
+    },
+    {
+      "feature": "simple_copula_density",
+      "auc": 0.5221
     },
     {
       "feature": "formulaic_framing_density",
-      "auc": 0.5185
+      "auc": 0.5193
     },
     {
       "feature": "ai_vocab_2026_density",
-      "auc": 0.5174
+      "auc": 0.5177
     },
     {
       "feature": "vague_attribution_density",
-      "auc": 0.5123
-    },
-    {
-      "feature": "ai_vocab_2025_density",
-      "auc": 0.5115
+      "auc": 0.5118
     },
     {
       "feature": "copula_avoidance_ratio",
-      "auc": 0.5102
+      "auc": 0.5107
     },
     {
-      "feature": "negative_parallelism_density",
-      "auc": 0.5085
+      "feature": "ai_vocab_2025_density",
+      "auc": 0.5106
     },
     {
       "feature": "em_dash_density",
-      "auc": 0.5046
+      "auc": 0.5093
+    },
+    {
+      "feature": "negative_parallelism_density",
+      "auc": 0.5056
     },
     {
       "feature": "abstract_landscape_density",
-      "auc": 0.5007
+      "auc": 0.5006
     }
   ]
 }

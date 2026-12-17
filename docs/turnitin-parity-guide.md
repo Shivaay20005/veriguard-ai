@@ -8,6 +8,15 @@ of reach on this corpus, so nobody wastes a month chasing them.
 This is a build plan, not a result. Nothing in here is a score until an artifact
 in `models/` backs it.
 
+> **Status (2026-12-17):** Phase 0 (group-disjoint split, honest pre-2022 holdout,
+> bootstrap CIs) and Phase 1 Option A (report parity: prose-only units, 20% rule,
+> `*%`, 300-word reliability floor, ±3-sentence smoothed logits) are implemented and
+> measured. Current numbers and acceptance results live in `README.md` §10 and
+> `models/evaluation_report.json`, `models/holdout_report.json` and
+> `models/segment_report.json`. Sections 3–5 below are kept as the pre-build analysis
+> that motivated those changes; where they say "missing" or quote the old random
+> split, treat the artifacts as the current state.
+
 ---
 
 ## 0. The rule this file exists to enforce

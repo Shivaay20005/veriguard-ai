@@ -56,6 +56,7 @@ from src.formulaic import (
 )
 from src.parser import extract_text_from_path
 from src.router import resolve_mode
+from src.segment_model import segment_units, smooth_window_probs, summarise
 
 REASON_TEXT = {
     "ai_buzzword_score": "LLM buzzword density",
@@ -220,25 +221,27 @@ class Analyzer:
         segments: list[dict] = []
 
         if prefix == "essay":
-            sentences = split_sentences(text)[:80]
-            for i, sentence in enumerate(sentences):
+            # Phase 1 (guide §5.4): only prose sentences enter the scoring
+            # pool, the smoothing window and the flagged denominator. Bullets,
+            # headings, table rows, quotes, fenced code and HTML lines become
+            # neutral display units held at the document probability.
+            units = segment_units(text)[:400]
+            for i, unit in enumerate(units):
+                sentence = unit["text"]
                 hits = buzzword_hits(sentence)
-                if len(sentence.split()) < 5:
-                    # Two- and three-word fragments ("But honestly?") have no
-                    # reliable stylometry: type-token ratio is 1.0 and burstiness
-                    # is 0 by construction, which the dense head reads as strongly
-                    # AI. Hold them at the document probability instead of
-                    # inventing evidence.
+                if not unit["is_prose"]:
                     segments.append(
                         {
                             "index": i,
                             "type": "sentence",
+                            "kind": unit["kind"],
                             "text": sentence,
                             "ai_probability": round(document_prob if document_prob is not None else 0.5, 4),
                             "label": self._segment_label(document_prob if document_prob is not None else 0.5),
-                            "reason": "too short for stylometric evidence",
+                            "reason": f"non-prose ({unit['kind']}) — excluded from the prose denominator",
                             "drivers": [],
                             "buzzwords": [h["term"] for h in hits[:3]],
+                            "is_prose": False,
                             "neutral": True,
                         }
                     )
@@ -259,12 +262,14 @@ class Analyzer:
                     {
                         "index": i,
                         "type": "sentence",
+                        "kind": "sentence",
                         "text": sentence,
                         "ai_probability": round(prob, 4),
                         "label": self._segment_label(prob),
                         "reason": self._segment_reason(drivers, hits, feats),
                         "drivers": drivers,
                         "buzzwords": [h["term"] for h in hits[:3]],
+                        "is_prose": True,
                     }
                 )
         else:
@@ -293,6 +298,7 @@ class Analyzer:
                     {
                         "index": unit["index"],
                         "type": "line",
+                        "kind": "line",
                         "text": line,
                         "ai_probability": round(prob, 4),
                         "label": self._segment_label(prob),
@@ -301,26 +307,44 @@ class Analyzer:
                         ),
                         "drivers": drivers,
                         "buzzwords": inline,
+                        "is_prose": True,
                     }
                 )
-        if segments and document_prob is not None:
-            # The dense head is fitted on whole documents, so scoring a single
-            # sentence (or a 9-line window) runs far outside its calibration.
-            # Shift every segment logit by one constant so the mean segment logit
-            # equals the document logit: the ranking of segments is preserved, and
-            # the heatmap can never contradict the verdict it sits under.
-            eligible = [s for s in segments if not s.get("neutral")]
-            if eligible:
-                mean_logit = float(np.mean([_logit(s["ai_probability"]) for s in eligible]))
-                shift = _logit(document_prob) - mean_logit
-                for s in eligible:
-                    shifted = _sigmoid(_logit(s["ai_probability"]) + shift)
-                    s["ai_probability"] = round(shifted, 4)
-                    s["label"] = self._segment_label(shifted)
+        if segments:
+            # Windowed sentence probabilities (guide §5.1 Option A): average
+            # the prose probabilities over `SEGMENT_WINDOW` prose sentences
+            # either side, then shift every prose logit by one constant so the
+            # mean prose logit equals the document logit. The ranking of
+            # sentences inside the window is preserved, and the heatmap can
+            # never contradict the verdict it sits under. Non-prose units are
+            # held at the document probability.
+            if prefix == "essay" and document_prob is not None:
+                eligible = [s for s in segments if s.get("is_prose")]
+                if eligible:
+                    flags = [True] * len(eligible)
+                    raw = [s["ai_probability"] for s in eligible]
+                    smoothed = smooth_window_probs(raw, flags, C.SEGMENT_WINDOW)
+                    for s, p in zip(eligible, smoothed):
+                        s["ai_probability"] = float(p)
+                    mean_logit = float(np.mean([_logit(s["ai_probability"]) for s in eligible]))
+                    shift = _logit(document_prob) - mean_logit
+                    for s in eligible:
+                        shifted = _sigmoid(_logit(s["ai_probability"]) + shift)
+                        s["ai_probability"] = round(shifted, 4)
+                        s["label"] = self._segment_label(shifted)
+            elif document_prob is not None:
+                eligible = [s for s in segments if not s.get("neutral")]
+                if eligible:
+                    mean_logit = float(np.mean([_logit(s["ai_probability"]) for s in eligible]))
+                    shift = _logit(document_prob) - mean_logit
+                    for s in eligible:
+                        shifted = _sigmoid(_logit(s["ai_probability"]) + shift)
+                        s["ai_probability"] = round(shifted, 4)
+                        s["label"] = self._segment_label(shifted)
             for s in segments:
                 if s.pop("neutral", False):
-                    s["ai_probability"] = round(document_prob, 4)
-                    s["label"] = self._segment_label(document_prob)
+                    s["ai_probability"] = round(document_prob if document_prob is not None else 0.5, 4)
+                    s["label"] = self._segment_label(document_prob if document_prob is not None else 0.5)
         return segments
 
     @staticmethod
@@ -348,9 +372,10 @@ class Analyzer:
 
     @staticmethod
     def _segment_label(prob: float) -> str:
-        if prob >= 0.65:
+        # Guide §5.6: three states keyed on the same thresholds as the report.
+        if prob >= C.SEGMENT_FLAG_AT:
             return "ai-high"
-        if prob >= 0.45:
+        if prob >= C.VERDICT_THRESHOLDS["human_max"]:
             return "ai-medium"
         return "human-safe"
 
@@ -513,6 +538,13 @@ class Analyzer:
         segments = self._segment_scores(prefix, text, adjusted)
         flagged_high = sum(1 for s in segments if s["label"] == "ai-high")
         flagged_medium = sum(1 for s in segments if s["label"] == "ai-medium")
+        prose_summary = summarise(segments, flag_at=C.SEGMENT_FLAG_AT, rule=C.SEGMENT_DOC_RULE)
+        if prefix == "essay":
+            word_count = len(WORD_RE.findall(strip_urls_and_images(text)))
+            reliable = word_count >= C.RELIABLE_ESSAY_WORDS
+        else:
+            word_count = len(text.split())
+            reliable = len(line_units(text)) >= C.RELIABLE_CODE_LINES
 
         top_drivers = [
             {
@@ -558,6 +590,16 @@ class Analyzer:
                 },
                 "formulaic": formulaic_override,
                 "confidence": round(abs(float(adjusted) - 0.5) * 200, 2),
+                # Phase 1 report parity (guide §5.2–§5.5). `ai_percent` stays the
+                # document model; `report_percent` is flagged prose sentences /
+                # prose sentences and is only numeric at or above the 20% rule.
+                "report_percent": prose_summary["report_percent"],
+                "flagged_percent": prose_summary["flagged_percent"],
+                "band": prose_summary["band"],
+                "reliable": bool(reliable),
+                "words": int(word_count),
+                "prose_sentences": prose_summary["prose"],
+                "total_sentences": len(segments),
             },
             "models": sorted(model_rows, key=lambda m: -m["ai_probability"]),
             "features": feature_rows,
@@ -575,6 +617,14 @@ class Analyzer:
                 "ai_medium": flagged_medium,
                 "human_safe": len(segments) - flagged_high - flagged_medium,
                 "flagged_ratio": round((flagged_high + flagged_medium * 0.5) / max(1, len(segments)), 4),
+                "prose": prose_summary["prose"],
+                "non_prose": prose_summary["non_prose"],
+                "flagged_prose": prose_summary["flagged_prose"],
+                "flagged_percent": prose_summary["flagged_percent"],
+                "report_percent": prose_summary["report_percent"],
+                "band": prose_summary["band"],
+                "flag_at": prose_summary["flag_at"],
+                "doc_rule_percent": prose_summary["doc_rule_percent"],
             },
             "telemetry": {
                 "elapsed_ms": elapsed_ms,
@@ -645,8 +695,18 @@ class Analyzer:
             f"Classification : {verdict['label']}",
             f"AI Probability : {verdict['ai_percent']:.2f}%",
             f"Model raw P(AI): {verdict.get('model_percent', verdict['ai_percent']):.2f}%",
+            f"Flagged prose  : {result['segment_summary'].get('flagged_prose', 0)}/{result['segment_summary'].get('prose', result['segment_summary']['total'])} prose segments "
+            f"({result['segment_summary'].get('flagged_percent', 0.0):.1f}%) · 20% rule >= {C.SEGMENT_DOC_RULE * 100:.0f}%"
+            + (f" · report {verdict['report_percent']:.1f}%" if verdict.get("report_percent") is not None else " · report *% (below the 20% rule)"),
             *([relief_line] if relief_line else []),
             *([formulaic_line] if formulaic_line else []),
+            (
+                f"Reliability    : reliable ({verdict.get('words', result['telemetry']['words'])} words)"
+                if verdict.get("reliable", True)
+                else f"Reliability    : UNDER {C.RELIABLE_ESSAY_WORDS} WORDS — the sentence aggregate is not a document verdict"
+                if result.get("mode") == "essay"
+                else f"Reliability    : short code sample — under {C.RELIABLE_CODE_LINES} lines"
+            ),
             f"Risk Band      : {verdict['risk'].upper()}",
             f"Confidence     : {verdict['confidence']:.1f}%",
             f"Decision bands : <{C.VERDICT_THRESHOLDS['human_max']:.2f} likely human · "
@@ -862,6 +922,11 @@ class Analyzer:
         writer.writerow(["verdict", "formulaic_gate", bool(formulaic.get("gate"))])
         writer.writerow(["verdict", "formulaic_reasons", ",".join(formulaic.get("reasons") or [])])
         writer.writerow(["verdict", "formulaic_floor", formulaic.get("floor")])
+        writer.writerow(["verdict", "report_percent",
+                         "" if result["verdict"].get("report_percent") is None else f"{result['verdict']['report_percent']:.2f}"])
+        writer.writerow(["verdict", "band", result["verdict"].get("band", "")])
+        writer.writerow(["verdict", "reliable", bool(result["verdict"].get("reliable", True))])
+        writer.writerow(["verdict", "words", result["verdict"].get("words", result["telemetry"]["words"])])
         writer.writerow(["verdict", "risk", result["verdict"]["risk"]])
         for m in result["models"]:
             writer.writerow(["model", m["short"], f"{m['ai_probability']:.4f}"])
@@ -871,8 +936,14 @@ class Analyzer:
         writer.writerow(["segments", "ai_high", result["segment_summary"]["ai_high"]])
         writer.writerow(["segments", "ai_medium", result["segment_summary"]["ai_medium"]])
         writer.writerow(["segments", "human_safe", result["segment_summary"]["human_safe"]])
+        writer.writerow(["segments", "prose", result["segment_summary"].get("prose", "")])
+        writer.writerow(["segments", "non_prose", result["segment_summary"].get("non_prose", "")])
+        writer.writerow(["segments", "flagged_prose", result["segment_summary"].get("flagged_prose", "")])
+        writer.writerow(["segments", "flagged_percent", result["segment_summary"].get("flagged_percent", "")])
         for seg in result["segments"]:
-            writer.writerow(["segment", seg["index"], f"{seg['ai_probability']:.4f} | {seg['label']} | {seg['reason']}"])
+            writer.writerow(["segment", seg["index"],
+                             f"{seg['ai_probability']:.4f} | {seg['label']} | "
+                             f"{'prose' if seg.get('is_prose', True) else 'non-prose'} | {seg['reason']}"])
         for t in result.get("tells") or []:
             writer.writerow(["tell", f"{t['kind']}:{t['label']}",
                              f"count={t['count']} | {', '.join(t.get('examples', [])[:3])}"])

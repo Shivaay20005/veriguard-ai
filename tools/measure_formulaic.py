@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
+from src import config as C
 from src.ai_tells import artifact_flags, human_signals
 from src.formulaic import POLICY, apply_override, formulaic_signals
 from tools.measure_compression import ensemble_predictions, split_texts
@@ -199,6 +200,8 @@ def main() -> None:
             "documents": int(len(texts)),
             "human": int((y == 0).sum()),
             "ai": int((y == 1).sum()),
+            "strategy": C.SPLIT_STRATEGY,
+            "group_disjoint": True,
         },
         "policy": {
             "min_words": POLICY["min_words"],

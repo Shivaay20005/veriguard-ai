@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -196,6 +197,26 @@ def validate_payload(label: str, res: dict) -> None:
         f"{label}: segment summary reconciles",
         total == len(seg) and summary.get("ai_high", 0) + summary.get("ai_medium", 0) + summary.get("human_safe", 0) == total,
         str(summary),
+    )
+
+    # Phase 1 additive report-parity contract (guide §5.5): existing keys are
+    # untouched; these keys are new and must follow the 20% rule.
+    verdict = res.get("verdict", {})
+    check(
+        f"{label}: verdict report-parity keys",
+        all(k in verdict for k in ("report_percent", "band", "reliable", "words"))
+        and verdict.get("band") in {"ai", "inconclusive"}
+        and (verdict.get("report_percent") is None) == (verdict.get("band") == "inconclusive"),
+        f"band={verdict.get('band')} report={verdict.get('report_percent')} "
+        f"reliable={verdict.get('reliable')} words={verdict.get('words')}",
+    )
+    check(
+        f"{label}: segment prose keys",
+        isinstance(summary.get("prose"), int)
+        and isinstance(summary.get("flagged_percent"), (int, float))
+        and 0 <= summary.get("prose", -1) <= total
+        and 0 <= summary.get("flagged_prose", -1) <= summary.get("prose", -1),
+        f"prose={summary.get('prose')}/{total} flagged={summary.get('flagged_prose')}",
     )
 
     # Advanced readings: character/discourse on essays, code structure on code.
@@ -577,6 +598,69 @@ def run_model_checks() -> int:
             check(label, True, str(exc)[:70])
         except Exception as exc:  # noqa: BLE001 - the point of the check
             check(label, False, f"{type(exc).__name__}: {exc}")
+
+    # ---- Phase 1 report parity: six acceptance tests (guide §5.7)
+    seg_path = C.ROOT / "models" / "segment_report.json"
+    check("phase1: segment_report artifact exists", seg_path.exists(), str(seg_path.name))
+    if seg_path.exists():
+        seg_report = json.loads(seg_path.read_text(encoding="utf-8"))
+        t1 = seg_report["tests"]["1_ai_400_words"]
+        check(
+            "phase1: 400-word AI essay flags >= 20%",
+            t1.get("pass") is True and t1.get("band") == "ai" and (t1.get("report_percent") or 0) >= 20,
+            f"band={t1.get('band')} report={t1.get('report_percent')} ({t1.get('flagged_prose')}/{t1.get('prose')})",
+        )
+        t2 = seg_report["tests"]["2_human_holdout_unit"]
+        check(
+            "phase1: human holdout unit band recorded",
+            t2.get("pass") is True and t2.get("band") in {"ai", "inconclusive"},
+            f"{t2.get('source')} band={t2.get('band')} report={t2.get('report_percent')} doc={t2.get('document_percent')}",
+        )
+        t3 = seg_report["tests"]["3_numbered_fixture"]
+        check(
+            "phase1: numbered fixture document path unchanged",
+            t3.get("same_document_path") is True
+            and abs(reg["verdict"]["pre_override_percent"] - t3["pre_override_percent"]) < 1e-9
+            and abs(reg["verdict"]["ai_percent"] - t3["final_percent"]) < 1e-9,
+            f"raw {reg['verdict']['pre_override_percent']:.2f}% -> {reg['verdict']['ai_percent']:.2f}%",
+        )
+        check(
+            "phase1: segment_report all six pass",
+            seg_report.get("all_pass") is True,
+            ", ".join(f"{k}={v.get('pass')}" for k, v in seg_report["tests"].items()),
+        )
+    short120 = ("Academic writing rewards a clear claim and evidence that supports it. " * 11).strip()
+    s120 = analyzer.analyze(short120, mode="essay")
+    check(
+        "phase1: 121-word submission scores but unreliable",
+        s120["verdict"].get("reliable") is False
+        and isinstance(s120["verdict"].get("words"), int)
+        and s120["verdict"]["words"] < 300
+        and 0.0 <= s120["verdict"]["ai_probability"] <= 1.0,
+        f"words={s120['verdict']['words']} reliable={s120['verdict']['reliable']}",
+    )
+    try:
+        analyzer.analyze(
+            "This is a very short piece of writing that should be refused. " * 2 + "Extra", mode="essay"
+        )
+        check("phase1: 25-word submission refused", False, "no error raised")
+    except ValueError as exc:
+        check(
+            "phase1: 25-word submission refused",
+            str(exc) == f"Text too short for reliable analysis. Please enter at least {C.MIN_ESSAY_WORDS} words.",
+            str(exc),
+        )
+    bullets_doc = (ROOT / "data" / "regression" / "prose_bullets.md").read_text(encoding="utf-8")
+    bullet_result = analyzer.analyze(bullets_doc, mode="essay")
+    bullet_summary = bullet_result["segment_summary"]
+    bullet_count = len(re.findall(r"^\s*[-*+]\s+\S", bullets_doc, re.MULTILINE))
+    check(
+        "phase1: prose denominator excludes bullets",
+        bullet_summary["prose"] < bullet_summary["total"]
+        and bullet_summary["total"] - bullet_summary["prose"] == bullet_count
+        and bullet_count == 4,
+        f"total={bullet_summary['total']} prose={bullet_summary['prose']} bullets={bullet_count}",
+    )
 
     # ---- the markdown-image stripper must stay linear. An unmatched "!["
     # used to rescan to end-of-line from every occurrence: minutes on 200k.

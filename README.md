@@ -17,41 +17,48 @@ evidence behind every point of it.
 ## Read this first — what was added, and what each addition measured
 
 Every row below landed after the first working build. None of them is claimed on faith:
-the effect column is the number that produced it, measured on the same 3,200-document
-held-out split the ensemble is tested on, and §10 regenerates those numbers from the
-artifacts rather than from memory.
+the effect column is the number that produced it, measured on the 2,734-essay /
+1,445-code group-disjoint held-out split the ensemble is tested on (plus the separate
+640-document pre-2022 holdout), and §10 regenerates those numbers from the artifacts
+rather than from memory.
 
 | Addition | What it does | Measured effect | What it cost | Code |
 |---|---|---|---|---|
-| **Three-band verdict** at 0.65 / 0.80 | Prints `LIKELY HUMAN`, `MIXED / UNCERTAIN`, `HIGH AI PROBABILITY` and always prints the raw number beside the label | Human essays wrongly flagged: **5.19 % at the 0.50 argmax → 0.38 % at the 0.80 band**. AI essays caught: **85.38 % → 66.69 %** | 18.7 points of recall — the price of not accusing people, printed in §10 | `src/config.py` `VERDICT_THRESHOLDS` |
-| **Seven Wikipedia tell families** | Counts and quotes what the advice page lists: multi-era vocabulary, copula avoidance, negative parallelism, `-ing` tails, rule of three, paste artifacts, human-side signals | 21 measured signals; only `qualifiers` separates the classes (**AUC 0.351**), everything else sits between 0.468 and 0.629 | ~960 lines of detector code (Python + mirrored JS) for **+0.0003 AUC** if used as model input — so it is evidence, not input | `src/ai_tells.py` |
-| **Era-tagged AI vocabulary** | Four lists (2023-24, 2024-25, 2025-26, 2026+) instead of one flat lexicon | 2024 list **AUC 0.556**, 2023 list **0.540**; the 2026 list is flat noise at **0.517** | Nothing — a flat 2023 list would have mis-scored current text | `src/ai_tells.py` |
-| **Compression & entropy readings** | The zero-shot trick — `len(zlib.compress(text)) / len(text)` — plus gzip, prefix-normalised ratio and byte entropy, shown on every scan | `zlib_ratio` AUC **0.446**, only **0.320** inside a length-matched band; the best-looking reading is a word-length proxy | **+0.0032** stacked AUC in an optimistic held-out fit — filtered out of the score, displayed as evidence | `src/compression.py`, `tools/measure_compression.py` |
-| **Advanced text signals** | Punctuation skeleton (counts, Shannon entropy, 3-mark n-gram reuse), transport characters (zero-width, NBSP, smart quotes), and adjacent-sentence cosine drift with document-local IDF | Comma density **AUC 0.756** (**0.748** inside word-count quartiles); punctuation density 0.642; drift spread 0.347 — real, but stacked out-of-fold **0.9613 → 0.9604**, i.e. no gain | Displayed as a measured panel; never scored, and the foot line quotes the calibration | `src/forensics.py`, `tools/measure_forensics.py` |
-| **Invisible-character provenance** | Counts every character a reader cannot see — zero-width space/joiner/BOM/word-joiner, bidi controls, narrow and exotic spaces, soft hyphens — with codepoint, count, first offset and a context window; flags a zero-width character *inside* an ASCII word and a bidi control on a page with no right-to-left script | Presence is not authorship on this corpus: zero-width presence **AUC 0.505** (**0.507** length-controlled), non-breaking space **0.393** (**0.419**) because Word and web exports leave them too; smart quotes **0.514** | Exact inventory in the panel and both reports; never scored; Devanagari joiners and Arabic bidi are carved out of the suspicious rule | `src/provenance.py` |
-| **Code structure signals** | Import-block order, defensive guards (`raise`/`isinstance`/`assert`/None/negative/try), docstrings, type hints, `__main__`, commented-out code and debug residue | Strongest readings are import count **0.463** (0.474 length-controlled), import blocks **0.465** and debug comments **0.468**; function count is **0.519** (**0.535**) and points the other way — all inside noise | Stacked out-of-fold **0.7375 → 0.7360**: the "AI code is tidy" story does not reproduce on this corpus, so it stays evidence | `src/code_tells.py`, `tools/measure_code_tells.py` |
-| **Human-side relief** | Bounded discount when §11 human habits appear: `max(p·(1−0.40·boost), p−0.05)` | Human essays flagged at all: **1.81 % → 1.56 %**. 4 of 23 amber human essays rescued; recall at 0.80 unchanged | 24 of 183 amber AI essays described as human instead of uncertain | `src/predict.py`, `src/config.py` |
-| **Formulaic structure floor** | A chat wrapper in the opening lines, two or more `Part N` headers, or a consecutive numbered list plus one repeated sentence frame, sets a floor of 0.80 / 0.75 on the essay score | Fires on **0 of 1,600 human** and **16 of 1,600 AI** held-out essays; FPR unchanged at both bands, recall **+0.25 / +0.44 pts**. The reported 213-line essay moves **32.18 % → 80.00 %** | 8 AI essays lifted, 0 human; the floor only raises, and the raw model number stays on screen | `src/formulaic.py`, `tools/measure_formulaic.py` |
-| **30-word floor** | Refuses prose under 30 words with an explicit message instead of printing a confident-looking percentage; an explicit code mode still passes a short snippet | Below 30 words one clause drives every feature and the router itself is guessing, so the tool says so instead of inventing a verdict | A very short paste gets no score — the honest answer, not a bug | `src/config.py`, `src/predict.py` |
-| **Paste-artifact gate** | Chat preamble, hedging disclaimer, `utm_source=`, unfilled `[your topic]` slot | Present on **115 of 3,200** held-out documents; where present, relief is switched off entirely | A chat wrapper is stronger evidence than any style habit, so it wins | `src/ai_tells.py` |
+| **Group-disjoint split + bootstrap CIs** | Prompts (essays) and Codeforces problems (code) stay on one side of the split (`StratifiedGroupKFold`, fold 0); `modern_llm_2026.csv` moved out of training into a separate honest holdout; every headline rate carries a 95% percentile bootstrap CI (1,000 resamples, seed 42) | 16,000 essays → 13,266 train / 2,734 test (14 prompt groups train / 3 test, overlap 0); 7,224 code → 5,779 train / 1,445 test; holdout 640 pre-2022 humans / 56 modern-AI essays | Every earlier number was re-measured; the older random-split numbers in the change log are kept only as history | `src/data_loader.py`, `src/train.py`, `tools/measure_common.py` |
+| **Three-band verdict** at 0.65 / 0.80 | Prints `LIKELY HUMAN`, `MIXED / UNCERTAIN`, `HIGH AI PROBABILITY` and always prints the raw number beside the label | Human essays wrongly flagged: **4.43 % at the 0.50 argmax → 0.18 % at the 0.80 band**. AI essays caught: **84.53 % → 61.39 %** | 23.1 points of recall — the price of not accusing people, printed in §10 | `src/config.py` `VERDICT_THRESHOLDS` |
+| **Seven Wikipedia tell families** | Counts and quotes what the advice page lists: multi-era vocabulary, copula avoidance, negative parallelism, `-ing` tails, rule of three, paste artifacts, human-side signals | 21 measured signals; only `qualifiers` sits more than 0.05 AUC away from a coin flip (**0.358**), everything else sits between 0.457 and 0.606 | ~960 lines of detector code (Python + mirrored JS) for **+0.0011 AUC** (optimistic held-out fit, 0.9620 → 0.9631) if used as model input — so it is evidence, not input | `src/ai_tells.py` |
+| **Era-tagged AI vocabulary** | Four lists (2023-24, 2024-25, 2025-26, 2026+) instead of one flat lexicon | 2024 list **AUC 0.580**, 2023 list **0.569**; the 2026 list is flat noise at **0.516** (2025 list 0.503) | Nothing — a flat 2023 list would have mis-scored current text | `src/ai_tells.py` |
+| **Compression & entropy readings** | The zero-shot trick — `len(zlib.compress(text)) / len(text)` — plus gzip, prefix-normalised ratio and byte entropy, shown on every scan | `zlib_ratio` AUC **0.519** (a coin flip on the grouped split), only **0.310** inside a length-matched band; the best-looking reading is a word-length proxy | **+0.0038** stacked AUC in-sample / **+0.0031** out-of-fold in an optimistic held-out fit — filtered out of the score, displayed as evidence | `src/compression.py`, `tools/measure_compression.py` |
+| **Advanced text signals** | Punctuation skeleton (counts, Shannon entropy, 3-mark n-gram reuse), transport characters (zero-width, NBSP, smart quotes), and adjacent-sentence cosine drift with document-local IDF | Comma density **AUC 0.783** (**0.784** inside word-count quartiles); punctuation density 0.688; drift spread 0.334 — real, but stacked out-of-fold **0.9620 → 0.9616**, i.e. no gain | Displayed as a measured panel; never scored, and the foot line quotes the calibration | `src/forensics.py`, `tools/measure_forensics.py` |
+| **Invisible-character provenance** | Counts every character a reader cannot see — zero-width space/joiner/BOM/word-joiner, bidi controls, narrow and exotic spaces, soft hyphens — with codepoint, count, first offset and a context window; flags a zero-width character *inside* an ASCII word and a bidi control on a page with no right-to-left script | Presence is not authorship on this corpus: zero-width presence **AUC 0.503** (**0.503** length-controlled), non-breaking space **0.369** (**0.404**) because Word and web exports leave them too; smart quotes **0.524** | Exact inventory in the panel and both reports; never scored; Devanagari joiners and Arabic bidi are carved out of the suspicious rule | `src/provenance.py` |
+| **Code structure signals** | Import-block order, defensive guards (`raise`/`isinstance`/`assert`/None/negative/try), docstrings, type hints, `__main__`, commented-out code and debug residue | Strongest readings are function count **0.538** (**0.556** length-controlled, human-leaning), import count **0.474** (0.480) and commented-out code **0.480** (0.479); all weak | Stacked out-of-fold **0.7296 → 0.7357** (+0.006): small, still weak; the "AI code is tidy" story does not reproduce on this corpus, so it stays evidence | `src/code_tells.py`, `tools/measure_code_tells.py` |
+| **Human-side relief** | Bounded discount when §11 human habits appear: `max(p·(1−0.40·boost), p−0.05)` | Human essays flagged at all: **1.63 % → 1.18 %**. 5 of 16 amber human essays rescued; recall at 0.80 unchanged at 61.39 % | 28 of 233 amber AI essays described as human instead of uncertain; mean drop 0.72 points | `src/predict.py`, `src/config.py` |
+| **Formulaic structure floor** | A chat wrapper in the opening lines, two or more `Part N` headers, or a consecutive numbered list plus one repeated sentence frame, sets a floor of 0.80 / 0.75 on the essay score | Fires on **0 of 1,105 human** and **40 of 1,629 AI** held-out essays; FPR unchanged at both bands, recall **+1.04 / +1.66 pts**. The reported 213-line essay moves **29.93 % → 80.00 %** (pre-Phase-0 model: 32.18 % → 80.00 %) | 27 AI essays lifted, 0 human; the floor only raises, and the raw model number stays on screen | `src/formulaic.py`, `tools/measure_formulaic.py` |
+| **30-word floor → reliability floor** | Refuses prose under 30 words with an explicit message; from 30 to 299 words it scores but marks `reliable: false`; an explicit code mode still passes a short snippet (code under 12 lines is marked unreliable) | Below 30 words one clause drives every feature and the router itself is guessing, so the tool refuses; below 300 words the sentence aggregate is not a document verdict | A short paste gets a warning instead of a clean verdict — the honest answer, not a bug | `src/config.py`, `src/predict.py` |
+| **Paste-artifact gate** | Chat preamble, hedging disclaimer, `utm_source=`, unfilled `[your topic]` slot | Present on **80 of 2,734** held-out documents; where present, relief is switched off entirely | A chat wrapper is stronger evidence than any style habit, so it wins | `src/ai_tells.py` |
 | **Raw vs adjusted score** | Payload, UI and `.txt`/`.csv` report always carry `model_probability`, `pre_override_probability` and `ai_probability` | Nothing is hidden: the reader can see exactly how many points relief removed or the formulaic floor added, and why | — | `src/predict.py`, `frontend/app.js` |
+| **Report parity + segment attribution** | Two deliberately different numbers: whole-document model probability (`ai_percent`) and flagged prose sentences (`report_percent`); prose sentences are flagged at 0.80, non-prose units stay out of the denominator, and report % is numeric only at or above the 20% document rule (otherwise band `inconclusive`, UI `*%`) | Shipped Option A: smoothed single-sentence dense-head logits over ±3 prose sentences, logit-shifted so the mean prose logit equals the document logit; six acceptance tests all pass in `models/segment_report.json`; document path unchanged | A human ≥300-word holdout unit is a recorded false positive (93.95% document score, 100% report %); non-prose units carry the document probability but never count toward prose % | `src/segment_model.py`, `src/predict.py`, `frontend/app.js` |
 | **Grouped evidence panel** | Artifacts → style → human-side → character/discourse rhythm → formatting → code, each row with count, quote and source section | A tell is checkable in one look instead of a flat list sorted by frequency | — | `frontend/app.js` |
-| **Contract checks for all of it** | `verify.py` asserts relief can only lower, the floor can only raise, neither can cross its own direction, only known tell kinds ship, the short-text guard refuses prose but passes a code snippet, and the README still quotes the shipped numbers | **187** offline checks and **241** with the API pass | — | `verify.py` |
+| **Contract checks for all of it** | `verify.py` asserts relief can only lower, the floor can only raise, neither can cross its own direction, only known tell kinds ship, the short-text guard refuses prose but passes a code snippet, the report-parity contract holds, and the README still quotes the shipped numbers | **209** offline checks pass (the live `--api` run adds the HTTP contract checks) | — | `verify.py` |
 
 ### Worked example — the same document, two honest numbers
 
-Held-out human essay, 464 words, picked from the amber band with no cherry-picking
-(it is the amber human document with the strongest human-side signal):
+Held-out human essay, 383 words, amber band. It is one of the two ≥300-word amber
+human essays that the capped relief moves below 65, and it has the stronger human-side
+signal of the two — no cherry-picking beyond choosing the example that shows the rescue:
 
 ```
-raw ensemble score                     67.74 %
-human families found                   qualifiers ×1, wordy ×1
-                                       → 0.435 hits per 100 words
-boost                                  min(1, 0.435 / 2.0) = 0.217
-relative term                          67.74 × (1 − 0.40 × 0.217) = 61.85 %
-absolute term                          67.74 − 5.00 = 62.74 %   ← binding
-final                                 62.74 % → LIKELY HUMAN
-raw still on screen                    67.74 % (`model_probability`)
+raw ensemble score                     66.99 %
+human families found                   qualifiers ×2, plain verbs ×2
+                                       → 1.044 hits per 100 words
+boost                                  min(1, 1.044 / 2.0) = 0.522
+relative term                          66.99 × (1 − 0.40 × 0.522) = 53.00 %
+absolute term                          66.99 − 5.00 = 61.99 %   ← binding
+final                                  61.99 % → LIKELY HUMAN
+raw still on screen                    66.99 % (`model_probability`)
+flagged prose sentences                1 of 18 (5.56%) → below the 20% rule
+                                       → band `inconclusive`, report `*%`
+reliability                            reliable: true (383 words ≥ 300)
 ```
 
 Two terms, `max()` between them: the relative one punishes long documents less, the
@@ -63,9 +70,9 @@ already at 0.80, and cannot run on a document carrying a chat wrapper.
 
 | Idea | What it did | Why it was dropped |
 |---|---|---|
-| Flat human discount on every human signal | Human flagged-at-all rate **1.81 % → 1.31 %** | Recall at 0.80 fell **66.7 % → 61.6 %** (−5.1 pp). Buying 0.5 points of false-accusation rate with 5 points of detection is the wrong trade for a triage tool |
-| Feeding the 16 tell densities to the classifier | Dense-only AUC **0.8905 → 0.8964**; stacked ensemble **0.9613 → 0.9616** | Both inside one standard deviation. The TF-IDF vocabulary already carries what these phrases proxy; adding them would have made the model harder to explain for no measured gain |
-| Scoring every tell as its own weighted feature | Only 4 of 21 signals sit more than 0.05 AUC away from a coin flip; the other 17 are noise | A per-signal weight table would have been 21 numbers pretending 17 of them mean something |
+| Flat human discount on every human signal | Not re-shipped; the bounded relief table in §10 sweeps the relative share and absolute cap instead | The shipped form is capped at 5 points and gated below 0.80; the old random-split comparison (1.81 % → 1.31 % flagged at all, recall 66.7 % → 61.6 %) is kept only as history in §16 |
+| Feeding the 16 tell densities to the classifier | Dense-only CV AUC **0.8899 → 0.8879**; stacked ensemble **0.9620 → 0.9631** | Both inside one standard deviation. The TF-IDF vocabulary already carries what these phrases proxy; adding them would have made the model harder to explain for no measured gain |
+| Scoring every tell as its own weighted feature | Only 4 of 21 signals sit more than 0.05 AUC away from a coin flip; the other 17 sit between 0.457 and 0.534 | A per-signal weight table would have been 21 numbers pretending 17 of them mean something |
 | A global humanness classifier | — | The corpus cannot support it: the "human" half of DAAIG is largely non-native learner writing, so the model would learn *register*, not *authorship* (§11) |
 
 ---
@@ -83,6 +90,7 @@ already at 0.80, and cannot run on a document carrying a chat wrapper.
 | **Benchmark tab** | Full evaluation table, confusion matrices, Unit-3 experiment charts |
 | **Unit evidence tab** | Where each unit of the syllabus lives in the code and in the UI |
 | **Reports** | Download the forensic report as `.txt` or `.csv`; SHA-256 of the submission |
+| **Report parity + reliability** | Document model probability vs flagged prose sentences (20% rule, `*%` below it), non-prose units excluded from the prose denominator, and a muted `not a document verdict` banner under 300 words / 12 code lines |
 
 ---
 
@@ -90,7 +98,7 @@ already at 0.80, and cannot run on a document carrying a chat wrapper.
 
 | Unit | Requirement | Implementation | Visible in |
 |---|---|---|---|
-| **U1** | Binary classification (`0 = human`, `1 = AI`) | `src/train.py` → `train_modality()`, stratified 80/20 split | Band, benchmark |
+| **U1** | Binary classification (`0 = human`, `1 = AI`) | `src/train.py` → `train_modality()`, grouped 80/20 split | Band, benchmark |
 | **U2** | `StandardScaler`, `SelectKBest(chi2)` feature selection | `src/essay_features.py`, `src/code_features.py` | Stylometry tab |
 | **U3** | Gradient descent + L1/L2 regularisation | `gradient_descent_curve()`, `regularization_sweep()`, `overfitting_curve()` | Three charts under Benchmark |
 | **U4** | Logistic Regression, Decision Tree, Naive Bayes, KNN | `MODEL_SPECS` in `src/config.py`, trained in `train_modality()` | Consensus panel, benchmark table |
@@ -129,16 +137,16 @@ balanced training frame plus `data/processed/provenance.json`.
 | `train_essays.csv` | Essay | [Kaggle DAIGT `train_essays.csv`](https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_essays.csv) | 1,378 | 1,375 | 3 |
 | `daigt_external.csv` | Essay | [DAIGT v2 `train_v2_drcat_02.csv`](https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_v2_drcat_02.csv) — PERSUADE human essays + Llama/Mistral/Falcon generations | 44,863 | 27,370 | 17,493 |
 | `daigt_v4_magic.csv` | Essay | [DAIGT v4 magic generations](https://huggingface.co/datasets/ramensoft/daigt_v4/resolve/main/daigt_magic_generations.csv) | 8,306 | 0 | 8,306 |
-| `modern_llm_2026.csv` | Essay | [AI-text-detection benchmark 2026](https://huggingface.co/datasets/textsightai/ai-text-detection-benchmark-2026) — 2026 generations + public-domain / PMC / Wikipedia human text | 696 | 640 | 56 |
+| `modern_llm_2026.csv` | Essay | [AI-text-detection benchmark 2026](https://huggingface.co/datasets/textsightai/ai-text-detection-benchmark-2026) — 2026 generations + public-domain / PMC / Wikipedia human text | **Holdout only** (696 rows: 640 human / 56 AI) | 640 | 56 |
 | `aig_codeset.csv` | Code | [AIGCodeSet](https://huggingface.co/datasets/basakdemirok/AIGCodeSet) — LLM-written (Gemini/GPT) vs human Codeforces submissions | 7,224 | 4,455 | 2,769 |
 
-**Total available:** 53,861 essay records → balanced to **16,000** (8,000 / 8,000).
+**Total available:** 53,165 unique essay training records → balanced to **16,000** (8,000 / 8,000), after duplicate removal across the three training files. `modern_llm_2026.csv` is excluded from training and kept as the separate honest holdout.
 **Code:** 7,224 records, kept unbalanced because the AI class caps out at 2,769.
 Code rows keep their leading whitespace — indentation is a measured feature; prose rows
 are whitespace-collapsed.
 
 `daigt_external.csv` **is** the Kaggle DAIGT v2 file (`train_v2_drcat_02.csv`) and it
-supplies 44,863 of the 53,861 available essay rows. The corpus is the real Kaggle
+supplies 44,863 of the 53,165 available essay rows. The corpus is the real Kaggle
 research data, not a toy set — which is also why the held-out numbers in §9 are not
 flattering: real PERSUADE student essays and real Llama/Mistral output are hard to
 separate.
@@ -345,6 +353,7 @@ VeriGuard-AI/
 │   ├── code_tells.py           import order, guards, scaffolding, debug residue
 │   ├── code_features.py        4 line statistics + word & char TF-IDF, no parser
 │   ├── train.py                Units 1–4 training pipeline + artefact export
+│   ├── segment_model.py        Phase 1 Option A report-parity scoring
 │   └── predict.py              inference, segments, attribution, reports, CLI
 ├── tools/
 │   ├── audit_docs.py           re-checks every docs number against the artifacts (§12)
@@ -356,6 +365,8 @@ VeriGuard-AI/
 │   ├── measure_code_tells.py   import / guard / scaffolding AUC (§10)
 │   ├── measure_common.py       quartile AUC + out-of-fold stacking helpers
 │   ├── measure_formulaic.py    formulaic-floor trigger rates and their cost (§10)
+│   ├── measure_holdout.py      pre-2022 human + 2026 AI honest holdout (§10)
+│   ├── measure_segment_report.py  Phase 1 report-parity acceptance tests (§10)
 │   ├── pack_for_colab.py       builds the Colab archive for the Colab path
 │   ├── render_readme_results.py   regenerates the §10 tables from the artifacts
 │   ├── smoke_api.py            live API smoke run
@@ -403,6 +414,11 @@ submission
    │
    ├─ human-side relief (§11)   only below 0.80, no paste artifacts, ≤5 points
    │
+   ├─ formulaic floor           only raises; 0.80 / 0.75 for wrapper / skeleton
+   │
+   ├─ report parity             prose sentences at 0.80, 20% doc rule,
+   │                            300-word reliability floor (Option A smoothing)
+   │
    └─ explanation layer
         top stylometric drivers · per-sentence/line probabilities ·
         decision band · counted tells with quotes · SHA-256 · report
@@ -431,8 +447,8 @@ copied from that paper's effect sizes, because a 5-vs-5 study cannot supply a
 threshold. Syllables are counted orthographically from vowel groups — the same
 limitation the paper states for its own grapheme-to-phoneme measures.
 
-The 1–3-gram vocabulary is built from a 6,000-document prefix of the shuffled training
-split and then applied to all 12,800 documents. That is a memory bound, not a modelling
+The 1–3-gram vocabulary is built from a 3,000-document prefix of the shuffled training
+split and then applied to all 13,266 training documents (and every test document). That is a memory bound, not a modelling
 choice: scikit-learn allocates one Python entry per n-gram *occurrence* before
 `max_features` is applied, which peaks above 1 GB on full-length essays on an 8 GB
 machine. The retained 3,000 terms are still the most frequent 1–3 grams.
@@ -507,52 +523,56 @@ held-out data; that is not claimed here.
 
 **Where relief sits in this ladder.** The §11 human-side relief is applied *before*
 the band, and only to raw scores already below 0.80 — so its whole operating range is
-the amber band. A 0.6774 human essay with two human-side families becomes 0.6274 and
-prints LIKELY HUMAN at 62.7 %, while the raw 67.74 % stays in the payload as
+the amber band. A 0.6699 human essay with two human-side families becomes 0.6199 and
+prints LIKELY HUMAN at 62.0 %, while the raw 66.99 % stays in the payload as
 `model_probability`. Nothing can be pushed up, nothing can cross 0.80 in either
 direction, and a document carrying a paste artifact gets no relief at all. The cost
-of that rescue is the row marked **shipped** in §10: 1.81 % → 1.56 % human
-false-accusation rate, paid for by describing 24 amber AI essays as human rather than
-uncertain.
+of that rescue is the row marked **shipped** in §10: 1.63 % → 1.18 % human
+false-accusation rate, paid for by describing 28 of 233 amber AI essays as human rather
+than uncertain.
 
 **What the band does to code is not subtle, and it is stated here rather than buried.**
-At 0.80 the code ensemble flags 6.1 % of the held-out set with 97.7 % precision — it
-misses roughly 85 % of the AI-written code. At 0.65 it catches 30.5 % with 85.4 %
+At 0.80 the code ensemble flags 6.85 % of the held-out set with 98.0 % precision — it
+misses 82.5 % of the AI-written code. At 0.65 it catches 29.96 % with 83.4 %
 precision. A weaker detector plus a conservative band means code is a
 *screening* signal: it will not accuse a student wrongly, and it will let most
-machine-written code through. On the bundled pair that shows up as 49.9 % versus
-53.2 % — the ranking is right, the margin is not there.
+machine-written code through. On the bundled pair that shows up as 27.5 % versus
+61.6 % — the ranking is right, but both land in the LIKELY HUMAN band; the margin is
+not there.
 
 ---
 
 ## 10. Results
 
 <!-- RESULTS-BEGIN -->
-Default run, seeded (`RANDOM_STATE = 42`), held-out test set never seen during
-training or model selection. No projection sits between the text and any
-classifier: each model reads the representation it was trained on.
+Default run, seeded (`RANDOM_STATE = 42`). The split is **group-disjoint**: every
+prompt (essays) or Codeforces problem (code) stays on one side only, so the test
+rows were never seen during training or model selection. No projection sits between
+the text and any classifier: each model reads the representation it was trained on.
 
-Essay: 16,000 balanced rows → 12,800 train / 3,200 test. Code: 7,224 rows → 5,779 train / 1,445 test, stratified.
+Split policy: `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out`. Essay: 16,000 balanced rows → 13,266 train / 2,734 test (14 prompt groups train / 3 test, overlap 0; test mix 1105 human / 1629 AI). Code: 7,224 rows → 5,779 train / 1,445 test (1445 problem groups test, overlap 0).
+
+The split changed in Phase 0: the previous release used a random row split, which let rows from the same prompt sit on both sides. Everything below is re-measured on the group-disjoint split, and every model row and operating point carries a 95% percentile bootstrap CI (1,000 resamples, seed 42).
 
 ### Essay — 16 stylometric features + chi²-selected TF-IDF
 
-| Classifier | Representation | Accuracy | Precision | Recall | F1 | ROC-AUC | Fit |
+| Classifier | Representation | Accuracy | Precision | Recall | F1 | ROC-AUC (95% CI) | Fit |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **LogReg (best F1)** | TF-IDF + scaled stylometry | 91.31% | 94.30% | 87.94% | 0.910 | 0.965 | 0.6 s |
-| Tree | TF-IDF + scaled stylometry | 86.41% | 89.02% | 83.06% | 0.859 | 0.898 | 3.9 s |
-| NB | chi2-selected TF-IDF | 88.28% | 95.54% | 80.31% | 0.873 | 0.960 | 0.0 s |
-| GNB | scaled stylometry | 78.66% | 81.38% | 74.31% | 0.777 | 0.871 | 0.0 s |
-| KNN | TF-IDF + scaled stylometry | 87.28% | 89.01% | 85.06% | 0.870 | 0.937 | 0.0 s |
+| **LogReg (best F1)** | TF-IDF + scaled stylometry | 91.70% | 96.00% | 89.81% | 0.928 | 0.972 [0.966–0.977] | 0.4 s |
+| Tree | TF-IDF + scaled stylometry | 83.50% | 89.64% | 81.77% | 0.855 | 0.872 [0.856–0.885] | 1.6 s |
+| NB | chi2-selected TF-IDF | 81.31% | 93.07% | 74.16% | 0.825 | 0.932 [0.923–0.941] | 0.0 s |
+| GNB | scaled stylometry | 78.49% | 92.42% | 69.61% | 0.794 | 0.903 [0.892–0.913] | 0.0 s |
+| KNN | TF-IDF + scaled stylometry | 87.31% | 94.51% | 83.55% | 0.887 | 0.944 [0.936–0.952] | 0.0 s |
 
 ### Code — 4 line statistics + chi²-selected word & char TF-IDF
 
-| Classifier | Representation | Accuracy | Precision | Recall | F1 | ROC-AUC | Fit |
+| Classifier | Representation | Accuracy | Precision | Recall | F1 | ROC-AUC (95% CI) | Fit |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **LogReg (best F1)** | TF-IDF + scaled stylometry | 71.56% | 61.51% | 68.95% | 0.650 | 0.776 | 0.3 s |
-| Tree | TF-IDF + scaled stylometry | 65.12% | 54.61% | 53.43% | 0.540 | 0.678 | 2.1 s |
-| NB | chi2-selected TF-IDF | 71.49% | 70.52% | 44.04% | 0.542 | 0.766 | 0.0 s |
-| GNB | scaled stylometry | 63.94% | 57.14% | 23.83% | 0.336 | 0.583 | 0.0 s |
-| KNN | TF-IDF + scaled stylometry | 60.62% | 48.71% | 51.08% | 0.499 | 0.597 | 0.0 s |
+| **LogReg (best F1)** | TF-IDF + scaled stylometry | 71.07% | 61.64% | 64.98% | 0.633 | 0.767 [0.740–0.794] | 0.1 s |
+| Tree | TF-IDF + scaled stylometry | 63.53% | 51.91% | 66.06% | 0.581 | 0.690 [0.660–0.720] | 0.9 s |
+| NB | chi2-selected TF-IDF | 71.28% | 70.75% | 42.78% | 0.533 | 0.751 [0.724–0.777] | 0.0 s |
+| GNB | scaled stylometry | 60.55% | 46.46% | 18.95% | 0.269 | 0.558 [0.526–0.589] | 0.0 s |
+| KNN | TF-IDF + scaled stylometry | 59.58% | 47.40% | 49.28% | 0.483 | 0.591 [0.560–0.622] | 0.0 s |
 
 `best_model` is chosen by **held-out F1**, not accuracy, because the code classes are imbalanced (4,455 human / 2,769 AI) and accuracy alone rewards the majority class.
 
@@ -562,28 +582,63 @@ The dashboard does not call a submission AI until the weighted ensemble reaches 
 
 **Essay ensemble**
 
-| Threshold | Precision | Recall | F1 | Rows flagged | Human rows wrongly flagged |
-|---:|---:|---:|---:|---:|---:|
-| 0.50 | 0.943 | 0.854 | 0.896 | 45.28% | 5.19% |
-| 0.65 | 0.977 | 0.781 | 0.868 | 39.97% | 1.81% |
-| 0.80 | 0.994 | 0.667 | 0.798 | 33.53% | 0.38% |
+| Threshold | Precision | Recall | Recall 95% CI | F1 | Rows flagged | Human rows wrongly flagged | Human-FPR 95% CI |
+|---:|---:|---:|---|---:|---:|---:|---|
+| 0.50 | 0.966 | 0.845 | 82.9–86.2% | 0.901 | 52.16% | 4.43% | 3.3–5.8% |
+| 0.65 | 0.986 | 0.757 | 73.8–77.7% | 0.856 | 45.76% | 1.63% | 0.9–2.4% |
+| 0.80 | 0.998 | 0.614 | 59.1–63.9% | 0.760 | 36.65% | 0.18% | 0.0–0.4% |
 
 **Code ensemble**
 
-| Threshold | Precision | Recall | F1 | Rows flagged | Human rows wrongly flagged |
-|---:|---:|---:|---:|---:|---:|
-| 0.50 | 0.625 | 0.560 | 0.590 | 34.33% | 20.88% |
-| 0.65 | 0.854 | 0.305 | 0.449 | 13.70% | 3.25% |
-| 0.80 | 0.977 | 0.155 | 0.268 | 6.09% | 0.22% |
+| Threshold | Precision | Recall | Recall 95% CI | F1 | Rows flagged | Human rows wrongly flagged | Human-FPR 95% CI |
+|---:|---:|---:|---|---:|---:|---:|---|
+| 0.50 | 0.649 | 0.554 | 51.2–59.6% | 0.598 | 32.73% | 18.63% | 16.1–21.1% |
+| 0.65 | 0.834 | 0.300 | 26.3–33.8% | 0.441 | 13.77% | 3.70% | 2.5–4.9% |
+| 0.80 | 0.980 | 0.175 | 14.2–20.6% | 0.297 | 6.85% | 0.22% | 0.0–0.6% |
 
 Moving from the 0.50 argmax to the 0.80 band cuts false accusations against human essays by the margin shown above and buys precision with recall. Both numbers are in the table because hiding either one would make the trade look free.
+
+### Honest holdout — pre-2022 human false positives and 2026 AI generators
+
+The split above still draws from the same pools the model trains on. `models/holdout_report.json` is the harder test: 640 human documents written before 2022 and 56 AI documents from five 2026 generators, none of them in training. Every rate carries a 95% percentile bootstrap CI (1,000 resamples, seed 42); `ensemble` is the weighted model before relief and the formulaic floor.
+
+| Pre-2022 human set | n | Flagged ≥ 0.80 | 95% CI | Flagged ≥ 0.65 | 95% CI | Sentence band `ai` |
+|---|---:|---:|---|---:|---|---:|
+| All holdout documents | 640 | 33.9% | 30.3–37.5% | 48.0% | 44.4–51.9% | 38.8% |
+| — human-pmc-esl | 179 | 71.5% | 65.4–78.2% | 89.9% | 85.5–93.9% | 76.0% |
+| — human-wikipedia-pre2022 | 155 | 56.1% | 48.4–63.9% | 82.6% | 76.1–89.0% | 60.7% |
+| — pd-literature | 306 | 0.7% | 0.0–1.6% | 5.9% | 3.6–8.5% | 5.9% |
+| Documents ≥ 300 words | 77 | 7.8% | 2.6–14.3% | 10.4% | 3.9–16.9% | 7.8% |
+| Concatenated ≥ 300-word units | 310 | 23.5% | 19.0–28.1% | 39.4% | 34.5–44.2% | 34.8% |
+| — human-pmc-esl | 78 | 65.4% | 53.8–76.9% | 93.6% | 87.2–98.7% | 85.9% |
+| — human-wikipedia-pre2022 | 64 | 34.4% | 21.9–46.9% | 75.0% | 64.1–85.9% | 59.4% |
+| — pd-literature | 168 | 0.0% | 0.0–0.0% | 0.6% | 0.0–1.8% | 1.8% |
+
+The holdout documents average 206.1 words (median 188), so the 300-word reliability floor marks most of them `reliable: false`; the 310 concatenated units average 425.5 words and are the fairer read of the sentence-level tool. On those units **23.5%** of pre-2022 human writing is still flagged at 0.80. That is a false-accusation rate, not a rounding error: the 65/80 band is a screening signal and never a misconduct finding.
+
+2026 AI generators (never in training; 56 documents, 197–298 words, mean 245.6 — all below the 300-word reliability floor):
+
+| Generator | n | Recall ≥ 0.80 | 95% CI | Recall ≥ 0.65 | Sentence band `ai` |
+|---|---:|---:|---|---:|---:|
+| claude-haiku-4-5 | 12 | 100.0% | 100.0–100.0% | 100.0% | 16.7% |
+| claude-opus-5 | 12 | 100.0% | 100.0–100.0% | 100.0% | 100.0% |
+| gpt-4.1 | 12 | 100.0% | 100.0–100.0% | 100.0% | 100.0% |
+| gpt-oss-120b | 12 | 100.0% | 100.0–100.0% | 100.0% | 100.0% |
+| qwen-3.8-27b | 8 | 100.0% | 100.0–100.0% | 100.0% | 100.0% |
+| **All generators** | 56 | **100.0%** | 100.0–100.0% | 100.0% | 82.1% |
+
+### Report parity — document model vs flagged sentences
+
+The dashboard reports two numbers that measure different things: the **document model** probability (`ai_percent`, the weighted ensemble after relief and the formulaic floor) and **flagged prose sentences** (`report_percent`). A prose sentence is flagged at **0.80**; the report percent is flagged prose ÷ prose sentences and is only numeric at or above the **20% document rule** — below that the band is `inconclusive` and the UI renders `*%`. Code blocks, bullets, numbered items, headings, tables, quotes, HTML lines, fragments under five words and inline-code lines stay out of the prose denominator. Scores under **300 words** still appear, marked `reliable: false`; the 30-word hard refusal is unchanged.
+
+Segment scoring shipped as Option A: single-sentence dense-head logits averaged over ±3 prose sentences and logit-shifted so the mean prose logit equals the document logit. No separate segment model was trained, and the document path was verified unchanged (the numbered-list fixture scores 29.93% before the floor and 80.00% after, identical under the HEAD revision of `src/predict.py` on the same artifact; the pre-Phase-0 model measured 32.18% → 80.00%). The six acceptance tests in `models/segment_report.json` all pass: `417`-word AI essay → band `ai`, 100.0%; a 338-word human holdout unit → band `ai`, 100.0% (a recorded false positive, document score 93.95%); 121-word submission → `reliable: false`; 25-word submission refused; markdown bullets excluded (10 units → 6 prose, 4 bullets).
 
 ### Unit 3 — optimisation and regularisation
 
 | Modality | GD final val accuracy (30 epochs, batch 256) | L1 test acc @ C=1 | L2 test acc @ C=1 | L1 non-zero coefs @ C=1 |
 |---|---:|---:|---:|---:|
-| Essay | 91.66% | 93.12% | 92.19% | 212 |
-| Code | 74.19% | 72.87% | 73.56% | 181 |
+| Essay | 91.19% | 92.50% | 92.14% | 197 |
+| Code | 72.87% | 73.43% | 73.56% | 189 |
 
 The sweep curves, the descending train/validation loss trace and the tree-depth overfitting gap are plotted in the Benchmark tab; the values above are the endpoints, not the evidence — the shape of the curves is the evidence.
 
@@ -593,12 +648,12 @@ The sweep curves, the descending train/validation loss trace and the tree-depth 
 
 | Dense block | Features | CV ROC-AUC | Standard deviation |
 |---|---:|---:|---:|
-| base (8) | 8 | 0.8905 | ±0.0019 |
-| base + linguistic (16) | 16 | 0.9080 | ±0.0034 |
-| base + tells (24) | 24 | 0.8964 | ±0.0026 |
-| base + all (32) | 32 | 0.9110 | ±0.0035 |
-| linguistic only (8) | 8 | 0.8527 | ±0.0038 |
-| tells only (16) | 16 | 0.7482 | ±0.0067 |
+| base (8) | 8 | 0.8899 | ±0.0461 |
+| base + linguistic (16) | 16 | 0.9000 | ±0.0512 |
+| base + tells (24) | 24 | 0.8879 | ±0.0493 |
+| base + all (32) | 32 | 0.9004 | ±0.0501 |
+| linguistic only (8) | 8 | 0.8454 | ±0.0548 |
+| tells only (16) | 16 | 0.7298 | ±0.0318 |
 
 The closed-class and readability block is the largest gain available from hand-measured features, and it clears the fold-to-fold noise. The sixteen tell densities this ablation tests do not: the whole block moves the dense-only AUC from 0.8905 to 0.8964, inside one standard deviation. They are computed and displayed as evidence, not scored by the model that ships.
 
@@ -606,14 +661,14 @@ Strongest single measurements (univariate ROC-AUC on the training matrix):
 
 | Feature | ROC-AUC | Human mean | AI mean |
 |---|---:|---:|---:|
-| avg syllables per word | 0.805 | 1.452 | 1.619 |
-| polysyllable ratio | 0.799 | 0.1082 | 0.1667 |
-| avg word length | 0.786 | 4.446 | 4.905 |
-| function word ratio | 0.739 | 0.5324 | 0.4861 |
-| flesch reading ease | 0.737 | 61.12 | 49.26 |
-| burstiness std | 0.736 | 11.51 | 7.753 |
-| ai buzzword score | 0.729 | 0.05637 | 0.2656 |
-| auxiliary ratio | 0.664 | 0.09608 | 0.08179 |
+| avg syllables per word | 0.809 | 1.454 | 1.631 |
+| polysyllable ratio | 0.802 | 0.1077 | 0.1684 |
+| avg word length | 0.789 | 4.463 | 4.944 |
+| function word ratio | 0.747 | 0.5329 | 0.4802 |
+| flesch reading ease | 0.742 | 61.08 | 48.14 |
+| burstiness std | 0.734 | 11.47 | 7.752 |
+| ai buzzword score | 0.726 | 0.05832 | 0.2605 |
+| auxiliary ratio | 0.678 | 0.09761 | 0.08081 |
 
 ### Wikipedia tells — measured first, bounded second
 
@@ -621,60 +676,60 @@ Strongest single measurements (univariate ROC-AUC on the training matrix):
 
 | Signal | ROC-AUC | Human mean | AI mean | Reads as |
 |---|---:|---:|---:|---|
-| human:qualifiers | 0.344 | 0.7588 | 0.1856 | human-leaning |
-| qualifier density | 0.351 | 0.184 | 0.0595 | human-leaning |
-| rule of three density | 0.629 | 0.0254 | 0.0643 | AI-leaning |
-| ai vocab 2024 density | 0.556 | 0.0043 | 0.0498 | AI-leaning |
-| ai vocab 2023 density | 0.540 | 0.0031 | 0.034 | AI-leaning |
-| participial tail density | 0.532 | 0.0017 | 0.007 | AI-leaning |
-| human:plain verbs | 0.468 | 0.5619 | 0.3956 | human-leaning |
-| human:wordy | 0.468 | 0.2494 | 0.1594 | human-leaning |
-| plain verb ratio | 0.468 | 0.2237 | 0.16 | human-leaning |
-| human:simple copula | 0.472 | 0.1512 | 0.0944 | human-leaning |
+| human:qualifiers | 0.358 | 0.6869 | 0.1805 | human-leaning |
+| qualifier density | 0.367 | 0.1627 | 0.0594 | human-leaning |
+| rule of three density | 0.606 | 0.0241 | 0.0547 | AI-leaning |
+| ai vocab 2024 density | 0.580 | 0.0039 | 0.0781 | AI-leaning |
+| ai vocab 2023 density | 0.569 | 0.0029 | 0.0614 | AI-leaning |
+| plain verb ratio | 0.457 | 0.2171 | 0.1307 | human-leaning |
+| human:plain verbs | 0.457 | 0.4534 | 0.2996 | human-leaning |
+| formulaic framing density | 0.534 | 0.0174 | 0.0501 | AI-leaning |
+| human:simple copula | 0.467 | 0.1113 | 0.035 | human-leaning |
+| simple copula density | 0.468 | 0.0232 | 0.0127 | human-leaning |
 
 **Every signal, including the ones that carry nothing.** `density` rows are the measurements the classifier ablation used; the `human:` rows are the §11 family aggregates the relief reads. Both describe the same text on a different counting basis, which is why a family can appear twice with slightly different numbers.
 
 | Signal | What it counts | Human mean | AI mean | ROC-AUC | Reads as |
 |---|---|---:|---:|---:|---|
-| `human:qualifiers` | §11 family aggregate — qualifiers and intensifiers | 0.7588 | 0.1856 | 0.344 | human |
-| `qualifier_density` | *very*, *perhaps*, *tends to* | 0.184 | 0.0595 | 0.351 | human |
-| `rule_of_three_density` | three coordinated items: X, Y, and Z | 0.0254 | 0.0643 | 0.629 | AI |
-| `ai_vocab_2024_density` | 2024–25 list (*intricate*, *pivotal*, *showcase*) per 100 words | 0.0043 | 0.0498 | 0.556 | AI |
-| `ai_vocab_2023_density` | 2023–24 list (*delve*, *tapestry*, *testament*) per 100 words | 0.0031 | 0.034 | 0.540 | AI |
-| `participial_tail_density` | comma + `-ing` clause closing a sentence | 0.0017 | 0.007 | 0.532 | AI |
-| `human:plain_verbs` | §11 family aggregate — plain verbs over stiff synonyms | 0.5619 | 0.3956 | 0.468 | human |
-| `human:wordy` | §11 family aggregate — wordy padding | 0.2494 | 0.1594 | 0.468 | human |
-| `plain_verb_ratio` | *wrote* / *used* / *tried* against *authored* / *utilized* | 0.2237 | 0.16 | 0.468 | human |
-| `human:simple_copula` | §11 family aggregate — plain is/has constructions | 0.1512 | 0.0944 | 0.472 | human |
-| `simple_copula_density` | *there is a*, *it has a* | 0.0364 | 0.0269 | 0.473 | human |
-| `wordy_construction_density` | *in order to*, *the fact that* | 0.0545 | 0.0523 | 0.473 | human |
-| `formulaic_framing_density` | *In today's …*, *It is important to note* | 0.0145 | 0.0314 | 0.518 | AI |
-| `ai_vocab_2026_density` | 2026+ list (*multifaceted*, *holistic*, *nuanced*) per 100 words | 0.001 | 0.0135 | 0.517 | AI |
-| `negative_parallelism_density` | *not only … but also*, *not X, but Y*, *rather than* | 0.0889 | 0.1367 | 0.514 | AI |
-| `copula_avoidance_ratio` | avoidance of plain is/are against *serves as*, *stands as* | 0.0007 | 0.0053 | 0.512 | AI |
-| `ai_vocab_2025_density` | 2025–26 list (*emphasizing*, *enhancing*) per 100 words | 0.0014 | 0.0102 | 0.511 | AI |
-| `vague_attribution_density` | *experts say*, *studies show* with no named source | 0.0043 | 0.0128 | 0.510 | AI |
-| `human:superlatives` | §11 family aggregate — *one of the best*, *is the only* | 0.0706 | 0.0963 | 0.510 | AI |
-| `em_dash_density` | em dash, en dash and spaced `--` | 0.0284 | 0.0179 | 0.504 | AI |
-| `abstract_landscape_density` | *landscape*, *realm*, *tapestry* as abstract-noun padding | 0 | 0.0002 | 0.500 | AI |
+| `human:qualifiers` | §11 family aggregate — qualifiers and intensifiers | 0.6869 | 0.1805 | 0.358 | human |
+| `qualifier_density` | *very*, *perhaps*, *tends to* | 0.1627 | 0.0594 | 0.367 | human |
+| `rule_of_three_density` | three coordinated items: X, Y, and Z | 0.0241 | 0.0547 | 0.606 | AI |
+| `ai_vocab_2024_density` | 2024–25 list (*intricate*, *pivotal*, *showcase*) per 100 words | 0.0039 | 0.0781 | 0.580 | AI |
+| `ai_vocab_2023_density` | 2023–24 list (*delve*, *tapestry*, *testament*) per 100 words | 0.0029 | 0.0614 | 0.569 | AI |
+| `plain_verb_ratio` | *wrote* / *used* / *tried* against *authored* / *utilized* | 0.2171 | 0.1307 | 0.457 | human |
+| `human:plain_verbs` | §11 family aggregate — plain verbs over stiff synonyms | 0.4534 | 0.2996 | 0.457 | human |
+| `formulaic_framing_density` | *In today's …*, *It is important to note* | 0.0174 | 0.0501 | 0.534 | AI |
+| `human:simple_copula` | §11 family aggregate — plain is/has constructions | 0.1113 | 0.035 | 0.467 | human |
+| `simple_copula_density` | *there is a*, *it has a* | 0.0232 | 0.0127 | 0.468 | human |
+| `human:wordy` | §11 family aggregate — wordy padding | 0.2715 | 0.2032 | 0.479 | human |
+| `ai_vocab_2026_density` | 2026+ list (*multifaceted*, *holistic*, *nuanced*) per 100 words | 0.0017 | 0.0147 | 0.516 | AI |
+| `wordy_construction_density` | *in order to*, *the fact that* | 0.0624 | 0.0719 | 0.486 | human |
+| `em_dash_density` | em dash, en dash and spaced `--` | 0 | 0.0217 | 0.510 | AI |
+| `copula_avoidance_ratio` | avoidance of plain is/are against *serves as*, *stands as* | 0.0002 | 0.0037 | 0.509 | AI |
+| `negative_parallelism_density` | *not only … but also*, *not X, but Y*, *rather than* | 0.0919 | 0.1334 | 0.509 | AI |
+| `human:superlatives` | §11 family aggregate — *one of the best*, *is the only* | 0.0697 | 0.0884 | 0.505 | AI |
+| `vague_attribution_density` | *experts say*, *studies show* with no named source | 0.0047 | 0.0047 | 0.496 | human |
+| `participial_tail_density` | comma + `-ing` clause closing a sentence | 0.0016 | 0.0049 | 0.503 | AI |
+| `ai_vocab_2025_density` | 2025–26 list (*emphasizing*, *enhancing*) per 100 words | 0.0011 | 0.0045 | 0.502 | AI |
+| `abstract_landscape_density` | *landscape*, *realm*, *tapestry* as abstract-noun padding | 0 | 0.0005 | 0.501 | AI |
 
-Stacked on top of the shipped ensemble (fitted and scored on the held-out split, so this is an optimistic upper bound) the whole block moves AUC **0.9613 → 0.9616**. That is the measured reason no tell density is model input: the TF-IDF vocabulary and the syllabic block already carry the signal these phrases proxied.
+Stacked on top of the shipped ensemble (fitted and scored on the held-out split, so this is an optimistic upper bound) the whole block moves AUC **0.9620 → 0.9631**. That is the measured reason no tell density is model input: the TF-IDF vocabulary and the syllabic block already carry the signal these phrases proxied.
 
 The §11 human-side families are the one part allowed to move a score, and only inside the uncertain band: below the high threshold, with zero paste artifacts, capped at 5 probability points. `rescued` counts human essays in the amber band that fall below 65; `talked down` counts AI essays in that band that fall below it. Both are reported because the trade is real.
 
-Each cell: **false-accusation rate** · humans rescued (of 23) · AI described as human (of 183). Recall at 0.80 is 66.69% in every cell, because the gate is structural.
+Each cell: **false-accusation rate** · humans rescued (of 16) · AI described as human (of 233). Recall at 0.80 is 61.39% in every cell, because the gate is structural.
 
 | Relative drop | cap 3 pts | cap 5 pts | cap 8 pts |
 |---|---:|---:|---:|
-| 0.20 × boost | 1.62% · 3 · 13 | 1.62% · 3 · 18 | 1.62% · 3 · 23 |
-| 0.30 × boost | 1.62% · 3 · 13 | 1.62% · 3 · 20 | 1.62% · 3 · 28 |
-| 0.40 × boost | 1.62% · 3 · 14 | **1.56% · 4 · 24** | 1.50% · 5 · 32 |
-| 0.50 × boost | 1.62% · 3 · 14 | 1.56% · 4 · 24 | 1.50% · 5 · 35 |
-| 0.60 × boost | 1.62% · 3 · 14 | 1.56% · 4 · 25 | 1.50% · 5 · 40 |
+| 0.20 × boost | 1.27% · 4 · 17 | 1.18% · 5 · 21 | 1.18% · 5 · 23 |
+| 0.30 × boost | 1.27% · 4 · 18 | 1.18% · 5 · 24 | 1.18% · 5 · 27 |
+| 0.40 × boost | 1.27% · 4 · 19 | **1.18% · 5 · 28** | 1.18% · 5 · 35 |
+| 0.50 × boost | 1.27% · 4 · 19 | 1.18% · 5 · 31 | 1.18% · 5 · 40 |
+| 0.60 × boost | 1.27% · 4 · 19 | 1.18% · 5 · 31 | 1.18% · 5 · 42 |
 
-Baseline without relief: 1.81% human false-accusation rate at the same 66.69% recall. The shipped setting saves 4 accusations per 24 AI essays described as human instead of uncertain, and recall at the 0.80 line cannot move because that gate is structural. It is a small effect and it is reported as small.
+Baseline without relief: 1.63% human false-accusation rate at the same 61.39% recall. The shipped setting saves 5 accusations per 28 AI essays described as human instead of uncertain, and recall at the 0.80 line cannot move because that gate is structural. It is a small effect and it is reported as small.
 
-Paste artifacts appear on 115 of the 3,200 held-out documents; where one is present, relief is switched off rather than allowed to soften a document that carries a chat wrapper.
+Paste artifacts appear on 80 of the 2,734 held-out documents; where one is present, relief is switched off rather than allowed to soften a document that carries a chat wrapper.
 
 ### Compression and entropy — zero-shot, measured, mostly length
 
@@ -682,23 +737,23 @@ Paste artifacts appear on 115 of the 3,200 held-out documents; where one is pres
 
 | Reading | ROC-AUC | Length-controlled AUC | Human mean | AI mean | Reads as |
 |---|---:|---:|---:|---:|---|
-| `compressed_bytes_per_100_words` | 0.624 | 0.601 | 243.9 | 259.4 | AI-leaning |
-| `zlib_ratio` | 0.446 | 0.384 | 0.4409 | 0.4287 | human-leaning |
-| `gzip_ratio` | 0.449 | 0.382 | 0.4472 | 0.4355 | human-leaning |
-| `zlib_ratio_level9` | 0.450 | 0.389 | 0.4454 | 0.4339 | human-leaning |
-| `entropy_bits_per_byte` | 0.539 | 0.542 | 4.295 | 4.303 | AI-leaning |
-| `zlib_prefix_ratio` | 0.491 | 0.501 | 0.4807 | 0.4774 | human-leaning |
+| `compressed_bytes_per_100_words` | 0.682 | 0.660 | 235.1 | 258.6 | AI-leaning |
+| `zlib_prefix_ratio` | 0.537 | 0.566 | 0.4788 | 0.4832 | AI-leaning |
+| `entropy_bits_per_byte` | 0.534 | 0.548 | 4.285 | 4.297 | AI-leaning |
+| `gzip_ratio` | 0.523 | 0.452 | 0.442 | 0.4467 | AI-leaning |
+| `zlib_ratio` | 0.519 | 0.455 | 0.4357 | 0.4391 | AI-leaning |
+| `zlib_ratio_level9` | 0.519 | 0.455 | 0.4357 | 0.439 | AI-leaning |
 
-A **lower** ratio means the compressor removed more. AI essays score lower in every band, so the claimed direction holds — but the encoded AUC sits below 0.5 because the raw number rises for human text; flipped, the separation is only 0.554. Byte entropy points the other way (AI slightly higher) and carries almost nothing. `compressed_bytes_per_100_words` looks strongest and is largely a word-length proxy (Spearman 0.43 against average word length), which the dense block already contains.
+A **lower** ratio means the compressor removed more. AI essays score lower in every band, so the claimed direction holds — but the encoded AUC sits below 0.5 because the raw number rises for human text; flipped, the separation is only 0.554. Byte entropy points the other way (AI slightly higher) and carries almost nothing. `compressed_bytes_per_100_words` looks strongest and is largely a word-length proxy (Spearman 0.48 against average word length), which the dense block already contains.
 
 | Word-count quartile | Documents | Human ratio | AI ratio | ROC-AUC |
 |---|---:|---:|---:|---:|
-| 53–271 | 807 | 0.4831 | 0.4628 | 0.398 |
-| 271–342 | 807 | 0.4525 | 0.4329 | 0.379 |
-| 342–434 | 809 | 0.4362 | 0.4055 | 0.307 |
-| 434–1447 | 801 | 0.4129 | 0.3959 | 0.453 |
+| 68–260 | 689 | 0.4721 | 0.4817 | 0.574 |
+| 260–330 | 690 | 0.4413 | 0.4350 | 0.461 |
+| 330–410 | 703 | 0.4327 | 0.4148 | 0.388 |
+| 410–1334 | 687 | 0.4205 | 0.3999 | 0.397 |
 
-Length-matched band (400–520 words, 652 documents): ratio AUC **0.320**, i.e. no usable separation once the documents are the same size. Stacked on the ensemble it moves AUC 0.9613 → 0.9645 in-sample and 0.9636 out-of-fold. The out-of-fold number is the one that counts: the gain over the ensemble is a rounding error.
+Length-matched band (400–520 words, 451 documents): ratio AUC **0.310**, i.e. no usable separation once the documents are the same size. Stacked on the ensemble it moves AUC 0.9620 → 0.9658 in-sample and 0.9651 out-of-fold. The out-of-fold number is the one that counts: the gain over the ensemble is a rounding error.
 
 **Verdict recorded by the run:** real but small: AI text compresses better in every length band, yet the effect is far below the ensemble and adds little when fitted on held-out data. The dashboard still shows the readings, because they are cheap independent evidence; the verdict is never computed from them.
 
@@ -708,27 +763,27 @@ Length-matched band (400–520 words, 652 documents): ratio AUC **0.320**, i.e. 
 
 | Reading | ROC-AUC | Length-controlled AUC | Human mean | AI mean |
 |---|---:|---:|---:|---:|
-| `punctuation.comma_per_100` | 0.756 | 0.748 | 3.6629 | 5.7226 |
-| `drift.max_cosine` | 0.341 | 0.354 | 0.3505 | 0.2983 |
-| `drift.flatness` | 0.652 | 0.653 | 0.9167 | 0.9276 |
-| `drift.stdev_cosine` | 0.347 | 0.347 | 0.0915 | 0.0790 |
-| `drift.jump_rate` | 0.647 | 0.651 | 0.7474 | 0.8273 |
-| `drift.range_cosine` | 0.354 | 0.371 | 0.3303 | 0.2807 |
+| `punctuation.comma_per_100` | 0.783 | 0.784 | 3.6025 | 6.0951 |
+| `punctuation.dash_per_100` | 0.717 | 0.713 | 0.0534 | 0.3930 |
+| `punctuation.punct_per_100_words` | 0.688 | 0.658 | 11.0034 | 14.2063 |
+| `drift.max_cosine` | 0.313 | 0.338 | 0.3767 | 0.3067 |
+| `drift.jump_rate` | 0.682 | 0.697 | 0.7131 | 0.8267 |
+| `drift.range_cosine` | 0.325 | 0.363 | 0.3566 | 0.2885 |
 
-Measured on 3,200 held-out documents. Punctuation rows cover only the documents with at least 20 marks; drift rows cover those with at least four usable sentences, so `n` differs by family even though the split is the same. Stacked on the shipped ensemble: 0.9613 → 0.9614 in-sample, 0.9604 out-of-fold. The out-of-fold number is the one that counts, and it is the ensemble's own level — so these blocks are evidence, not model input. **Verdict recorded by the run:** real but small: a few readings separate weakly, and the block adds little over the ensemble.
+Measured on 2,734 held-out documents. Punctuation rows cover only the documents with at least 20 marks; drift rows cover those with at least four usable sentences, so `n` differs by family even though the split is the same. Stacked on the shipped ensemble: 0.9620 → 0.9618 in-sample, 0.9616 out-of-fold. The out-of-fold number is the one that counts, and it is the ensemble's own level — so these blocks are evidence, not model input. **Verdict recorded by the run:** real but small: a few readings separate weakly, and the block adds little over the ensemble.
 
 **Code split — same discipline:**
 
 | Reading | ROC-AUC | Length-controlled AUC | Human mean | AI mean |
 |---|---:|---:|---:|---:|
-| `imports.import_count` | 0.463 | 0.474 | 0.6622 | 0.4097 |
-| `imports.import_blocks` | 0.465 | 0.479 | 0.3569 | 0.2780 |
-| `imports.has_imports` | 0.465 | 0.479 | 0.3244 | 0.2545 |
-| `scaffolding.residue_score` | 0.466 | 0.474 | 0.3704 | 0.1408 |
-| `scaffolding.line_count` | 0.466 | 0.476 | 22.2581 | 19.1625 |
-| `scaffolding.debug_comment_count` | 0.468 | 0.472 | 0.1953 | 0.0451 |
+| `scaffolding.blank_ratio` | 0.554 | 0.570 | 0.0956 | 0.1122 |
+| `guards.function_count` | 0.538 | 0.556 | 0.8013 | 0.6877 |
+| `scaffolding.residue_score` | 0.466 | 0.473 | 0.3490 | 0.1173 |
+| `imports.import_sorted_ratio` | 0.533 | 0.523 | 0.7327 | 0.7877 |
+| `imports.import_count` | 0.474 | 0.480 | 0.7093 | 0.3827 |
+| `scaffolding.line_count` | 0.476 | 0.507 | 21.5578 | 18.4946 |
 
-Measured on 1,445 held-out documents. Submission counts differ by reading because each one needs its own minimum amount of code (an import block, a guard, a comment); the split is the same. Stacked on the shipped ensemble: 0.7375 → 0.7568 in-sample, 0.7360 out-of-fold. The out-of-fold number is the one that counts, and it is the ensemble's own level — so these blocks are evidence, not model input. **Verdict recorded by the run:** no usable single signal: the strongest reading is within noise of a coin flip.
+Measured on 1,445 held-out documents. Submission counts differ by reading because each one needs its own minimum amount of code (an import block, a guard, a comment); the split is the same. Stacked on the shipped ensemble: 0.7296 → 0.7517 in-sample, 0.7357 out-of-fold. The out-of-fold number is the one that counts, and it is the ensemble's own level — so these blocks are evidence, not model input. **Verdict recorded by the run:** real but small: a few code readings separate weakly, and the block adds little over the ensemble.
 
 ### Invisible characters — exact provenance, never a probability
 
@@ -736,7 +791,7 @@ Measured on 1,445 held-out documents. Submission counts differ by reading becaus
 
 The scan separates *presence* from *shape*. Two shapes are treated as suspicious because legitimate text does not usually produce them: a zero-width character sitting between two ASCII letters or digits (`river\u200bwas`), and a bidi control on a page with no Arabic or Hebrew character at all. Devanagari ZWJ/ZWNJ after a letter is ordinary orthography and Arabic bidi controls are required, so neither fires without the surrounding evidence. Each finding carries its codepoint, name, family, count, first offset and up to three context windows with the invisible characters rendered as `[U+200B]`, which is what makes the panel checkable by eye.
 
-The measurement is the reason this stays evidence. On the 3,200 held-out essays, zero-width presence scored **AUC 0.505** (**0.507** inside word-count quartiles) — no separation at all — and non-breaking-space presence scored **0.393** (**0.419**), which leans *human*: a Word or web export leaves NBSP behind. Smart quotes scored **0.514**. So the inventory is displayed, exported to `.txt` and `.csv`, and never fed to the model. **Verdict recorded by the run:** exact but non-diagnostic: the character count is certain, authorship is not.
+The measurement is the reason this stays evidence. On the 2,734 held-out essays, zero-width presence scored **AUC 0.503** (**0.503** inside word-count quartiles) — no separation at all — and non-breaking-space presence scored **0.369** (**0.404**), which leans *human*: a Word or web export leaves NBSP behind. Smart quotes scored **0.524**. So the inventory is displayed, exported to `.txt` and `.csv`, and never fed to the model. **Verdict recorded by the run:** exact but non-diagnostic: the character count is certain, authorship is not.
 
 ### Formulaic structure — a measured floor, not a style score
 
@@ -744,25 +799,25 @@ The measurement is the reason this stays evidence. On the 3,200 held-out essays,
 
 | Reading | ROC-AUC | Human mean | AI mean | Human > 0 | AI > 0 |
 |---|---:|---:|---:|---:|---:|
-| gate score | 0.582 | 0.0047 | 0.0193 | 13.50% | 29.00% |
-| repeated-starter share | 0.564 | 0.0469 | 0.0953 | 24.50% | 34.06% |
-| short-sentence share | 0.468 | 0.0544 | 0.0492 | 50.44% | 42.62% |
-| one-line paragraph share | 0.527 | 0.0898 | 0.1027 | 27.94% | 33.81% |
-| preamble hits | 0.505 | 0.0000 | 0.0100 | 0.00% | 1.00% |
-| enumerator line share | 0.503 | 0.0003 | 0.0038 | 0.12% | 0.81% |
-| consecutive-run share | 0.503 | 0.0013 | 0.0078 | 0.12% | 0.81% |
-| Part/Section headers | 0.500 | 0.0000 | 0.0037 | 0.00% | 0.06% |
+| gate score | 0.585 | 0.0042 | 0.0264 | 12.31% | 28.42% |
+| one-line paragraph share | 0.431 | 0.1419 | 0.0806 | 37.74% | 26.15% |
+| short-sentence share | 0.440 | 0.0586 | 0.0496 | 55.66% | 40.45% |
+| repeated-starter share | 0.553 | 0.0454 | 0.0848 | 24.71% | 31.80% |
+| preamble hits | 0.512 | 0.0000 | 0.0239 | 0.00% | 2.39% |
+| enumerator line share | 0.507 | 0.0000 | 0.0057 | 0.00% | 1.35% |
+| consecutive-run share | 0.507 | 0.0000 | 0.0133 | 0.00% | 1.35% |
+| Part/Section headers | 0.501 | 0.0000 | 0.0061 | 0.00% | 0.12% |
 
-The gate fired on **0 of 1,600 human essays (0.00%)** and **16 of 1,600 AI essays (1.00%)**, against a pre-registered human ceiling of 1.0%. This gate is a rare-pattern rule, so those counts are the whole argument: a rule that fired on ordinary student prose would be a false-accusation machine no matter how good its rationale sounds.
+The gate fired on **0 of 1,105 human essays (0.00%)** and **40 of 1,629 AI essays (2.46%)**, against a pre-registered human ceiling of 1.0%. This gate is a rare-pattern rule, so those counts are the whole argument: a rule that fired on ordinary student prose would be a false-accusation machine no matter how good its rationale sounds.
 
 | Operating point | FPR before | FPR after | Recall before | Recall after | False positives added |
 |---|---:|---:|---:|---:|---:|
-| 0.65 | 1.562% | 1.562% | 76.625% | 76.875% | +0 |
-| 0.80 | 0.375% | 0.375% | 66.688% | 67.125% | +0 |
+| 0.65 | 1.177% | 1.177% | 73.972% | 75.015% | +0 |
+| 0.80 | 0.181% | 0.181% | 61.387% | 63.045% | +0 |
 
-Documents moved: 0 human, 8 AI (mean lift +0.000 pts on human documents, +0.096 pts on AI). **Verdict recorded by the run:** bounded: gate fires on 0.00% of human and 1.00% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +0.44 pts.
+Documents moved: 0 human, 27 AI (mean lift +0.000 pts on human documents, +0.358 pts on AI). **Verdict recorded by the run:** bounded: gate fires on 0.00% of human and 2.46% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +1.66 pts.
 
-Full training run on this machine: **405.6 s**.
+Full training run on this machine: **342.6 s**.
 <!-- RESULTS-END -->
 
 ---
@@ -780,16 +835,26 @@ Full training run on this machine: **405.6 s**.
 * **The 65 / 80 band is a policy, not a fix.** It moves the false-accusation rate down
   and the miss rate up by a measured amount (§10). No threshold makes a 63.7 % score
   into evidence, and no threshold makes a 91 % score into proof.
+* **No threshold clears the domain-shift problem.** On the separate
+  `models/holdout_report.json` set (640 pre-2022 human documents, never trained on),
+  33.9 % of documents are flagged at 0.80 — mostly short documents, and the rate falls
+  to 7.8 % on the 77 documents that reach 300 words. On the 310 concatenated
+  ≥300-word units the false-accusation rate is **23.5 %** (95 % CI 19.0–28.1 %).
+  That is a false-accusation rate, not a rounding error: the 65/80 band is a screening
+  signal and never a misconduct finding. The 2026 AI holdout (56 essays from five
+  generators, all below the 300-word reliable floor) is recalled at 100 % at 0.80,
+  sentence band `ai` on 82.1 %.
 * **Surface tells are evidence, not proof.** The Wikipedia-derived phrase families
   are reported because readers ask for them, quoted so they can be checked. The
   ablation in §10 shows most of them carry almost no signal on this corpus; treating
   an em dash as a confession would be exactly the error the source page warns about.
 * **Human-side relief is a bounded tie-breaker, not a humanness detector.** The
   five §11 families are the only tells allowed to lower a score. Measured on the
-  held-out split, the shipped setting rescues **4 of 23** amber-band human essays
-  and describes **24 of 183** amber-band AI essays as human rather than uncertain;
-  recall at the 0.80 line is unchanged. Qualifiers is the only family with real
-  univariate signal (AUC 0.351, human-leaning); the rest sit between 0.47 and 0.52.
+  held-out split, the shipped setting rescues **5 of 16** amber-band human essays
+  and describes **28 of 233** amber-band AI essays as human rather than uncertain;
+  recall at the 0.80 line is unchanged (1.63 % → 1.18 % false-accusation rate).
+  Qualifiers is the only family with real
+  univariate signal (AUC 0.358, human-leaning); the rest sit between 0.457 and 0.486.
   The DAAIG "human" essays are largely non-native learner writing, so that qualifier
   effect is partly a register effect, not a universal property of human prose. Two
   consequences are documented rather than hidden: the relief is capped at 5
@@ -799,8 +864,10 @@ Full training run on this machine: **405.6 s**.
   surface-style detectors. This is a known property of the whole class of tools, not
   a bug in this one.
 * **Short inputs.** Prose under 30 words is refused with an explicit message, because
-  one or two clauses decide every feature at that length; code needs roughly 40
-  characters because syntax itself is evidence. The API returns a 400 with the reason
+  one or two clauses decide every feature at that length; from 30 to 299 words the
+  score is shown with `reliable: false` and a muted "not a document verdict" banner.
+  Code needs roughly 40 characters because syntax itself is evidence, and code under
+  12 lines carries the same reliability warning. The API returns a 400 with the reason
   rather than a confident guess.
 * **English input only.** Essay mode counts English words before scoring; a submission
   with fewer than 30 is refused rather than judged on an empty feature row. The old
@@ -819,7 +886,7 @@ Full training run on this machine: **405.6 s**.
 
 ## 12. Reproducibility
 
-* `RANDOM_STATE = 42`, `TEST_SIZE = 0.20`, stratified split.
+* `RANDOM_STATE = 42`, `TEST_SIZE = 0.20`, `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` with fold 0 held out; prompt/group and Codeforces problem stay on one side only (`group_overlap: 0`). `modern_llm_2026.csv` is excluded from the training pool.
 * Data provenance (URLs, row counts, per-source human/AI counts) is written to
   `data/processed/provenance.json` and surfaced in the dashboard.
 * Every model artefact is a plain joblib file; `evaluation_report.json` records
@@ -828,8 +895,8 @@ Full training run on this machine: **405.6 s**.
 * `python verify.py` runs the end-to-end check: loads the bundles, analyses the four
   demo submissions, validates the response contract, checks the README drift guard,
   and prints a pass/fail table. Add `--api http://127.0.0.1:8000` to also exercise
-  every HTTP route and the live `/analyze` contract. Current counts: **193** offline,
-  **247** with the API.
+  every HTTP route and the live `/analyze` contract. Current counts: **209** offline;
+  `--api` adds the live API contract checks.
 * Eleven of those checks read this README back: the shipped relief rate, the rescue and
   demotion counts, the stacked AUC pair, the compression AUC and its length control,
   the strongest forensic reading and its length control, the code-tell verdict and its
@@ -839,19 +906,27 @@ Full training run on this machine: **405.6 s**.
 * The §10 tables are generated by `python -m tools.render_readme_results` from
   `evaluation_report.json`, `dense_ablation.json`, `tell_measurements.json`,
   `compression_measurements.json`, `forensic_measurements.json`,
-  `code_tell_measurements.json` and `formulaic_measurements.json`. Hand-copied metrics
-  drift; these cannot.
+  `code_tell_measurements.json`, `formulaic_measurements.json`,
+  `holdout_report.json` and `segment_report.json`. Hand-copied metrics drift; these
+  cannot.
 * `python -m tools.measure_tells` re-derives every tell AUC and the relief sweep on
-  the held-out split. It caches the 3,200 ensemble predictions in the system temp
+  the held-out split. It caches the 2,734 ensemble predictions in the system temp
   directory, so a second run takes ~40 s instead of ~5 min.
+* `python -m tools.measure_holdout` re-runs the honest holdout (640 pre-2022 human
+  documents from three sources, 56 modern-AI essays from five generators) with
+  percentile bootstrap CIs; `python -m tools.measure_segment_report` re-runs the six
+  Phase 1 acceptance tests against `models/segment_report.json`.
 * `python -m tools.audit_docs [--api http://127.0.0.1:8000]` cross-checks every number
   quoted in this file and in the plain-language guide against the artifacts, and
   verifies the API serves those same numbers. `verify.py` guards the behaviour;
   this guards the prose.
 * `data/regression/numbered_ai_essay.txt` is the 213-line essay that scored
-  **32.18 %** and printed `LIKELY HUMAN`. Two offline checks in `verify.py` pin the
-  fix: the gate must fire, the score must clear 0.80, the raw model number must stay
-  under 0.50, and relief must remain switched off.
+  **32.18 %** on the pre-Phase-0 model and printed `LIKELY HUMAN`. On the current
+  grouped-split model the raw score is **29.93 %** and the floor takes it to
+  **80.00 %** (identical under the pre-Phase-1 `src/predict.py` on the same artifact).
+  Two offline checks in `verify.py` pin the fix: the gate must fire, the score must
+  clear 0.80, the raw model number must stay under 0.50, and relief must remain
+  switched off.
 * `python -m tools.measure_compression` re-derives the compression/entropy readings,
   the per-quartile length profile and the stacked test in about two seconds. It needs
   no training run; the readings are deterministic.
@@ -873,6 +948,8 @@ python -m tools.measure_compression
 python -m tools.measure_forensics
 python -m tools.measure_code_tells
 python -m tools.measure_formulaic
+python -m tools.measure_holdout
+python -m tools.measure_segment_report
 python -m tools.render_readme_results
 python verify.py
 ```
@@ -920,11 +997,12 @@ patterns, and paste artifacts (`Certainly!`, `utm_source=chatgpt.com`, `[your to
 are grouped separately because a wrapper is stronger evidence than a style habit.
 
 **Do the tells change the score?** Only the §11 human-side ones, and only inside the
-uncertain band. Measured on the held-out split, the block as a whole adds 0.0003 AUC
-to the ensemble (0.9613 → 0.9616) — that is why it is not model input. The relief is
-capped at 5 points, disabled when a paste artifact is present, and its measured cost
-is in §10: 4 amber human essays rescued, 24 amber AI essays described as human,
-recall at 0.80 unchanged.
+uncertain band. Measured on the held-out split, the block as a whole adds 0.0011 AUC
+to the ensemble in an optimistic held-out fit (0.9620 → 0.9631) — noise, which is why
+it is not model input. The relief is capped at 5 points, disabled when a paste artifact
+is present, and its measured cost is in §10: 5 of 16 amber human essays rescued,
+28 of 233 amber AI essays described as human, recall at 0.80 unchanged (1.63 % →
+1.18 % flagged at all).
 
 **Is a high score proof?** No. It is a probability from a model trained on a specific
 corpus. The correct action is human review, which is what the report recommends.
@@ -1213,6 +1291,8 @@ reader can re-run the proof instead of trusting the paragraph.
 | 2026-11-15 | **Turnitin-parity guide** added at `docs/turnitin-parity-guide.md`: what the vendor publishes, the four behavioural gaps in the current segment algorithm, the corpus defects that block any FPR claim, and a three-phase build plan with acceptance gates | The comparison gets asked in every viva, and the answer had lived only in chat: the report shape is a day of work, the transformer is a week on a GPU, and document-level FPR is not measurable at all while the 644 pre-2022 human documents sit inside the training set | the file itself; its MEASURED rows come from `models/evaluation_report.json`, `data/processed/provenance.json` and the raw corpus counts |
 | 2026-11-16 | **Runtime hardening from a red-team pass** — linear markdown-image stripper (an unmatched `![` used to rescan to end-of-line from every occurrence), `/analyze-file` CPU work moved off the event loop, essay mode refuses text with fewer than 30 readable English words instead of scoring an all-zero row, corrupt bundles record a load error instead of killing startup, the 25 MB cap is checked before `await file.read()`, ensemble failures and failed PDF pages are surfaced, and the result cache is locked | Every defect sat inside an advertised limit: the 200k character cap, the 25 MB upload cap, and the "false accusation costs more" operating point. The worst was non-Latin input: a Hindi or emoji paste returned **0.8679 HIGH AI PROBABILITY** from content the featurizer never saw | `verify.py` **189 / 189** offline, **243 / 243** with `--api`; adversarial 200k paste **7.33 s** end-to-end (quadratic before: 2.45 s at 64k); `/health` max **0.217 s** during a 5.57 s upload (was blocked for the whole analysis); 26 MB upload **HTTP 400 before read**; corrupt bundle `ready=False`, 2 `load_errors` |
 | 2026-11-16 | **Second red-team pass: corrupt containers and the English gate** — pypdf open failures and damaged DOCX streams become `ParseError` (HTTP 400) instead of 500; the gate measures the English *share* of words after stripping links, so 35 English words inside 400 Hindi ones and bare-URL pastes are refused instead of scored; a syntactically valid but non-object `evaluation_report.json` fails closed; the upload cap is enforced in a bounded chunked read; failed PDF pages reach `telemetry` and the text report | The first pass hardened the happy path; this one closed the paths where a user-supplied file or a bad artifact produced a 500, or a confident number about content the model cannot read. The live API reproduced four 500s (`PdfStreamError`, `FileNotDecryptedError`, `zlib.error`, `NotImplementedError`) before the fix | `verify.py` **193 / 193** offline, **247 / 247** with `--api`; corrupt PDF/DOCX → `ParseError`; 35 English + 400 Hindi refused (`Only 35 of 435`); 40 bare URLs refused; uploaded files still hit `/health` in **0.217 s** during a 5.6 s analysis |
+| 2026-12-17 | **Group-disjoint split, bootstrap CIs and honest holdout** — `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` fold 0; prompt group / Codeforces problem preserved through normalisation; `modern_llm_2026.csv` excluded from training and measured as a separate holdout (640 pre-2022 human docs from three sources + 56 modern-AI essays from five generators); every headline rate carries a 95 % percentile bootstrap CI (1,000 resamples, seed 42) | A random row split leaked prompt families into test, and the pre-2022 human documents sat inside training, so neither held-out accuracy nor a pre-LLM false-accusation rate was honest | Essay 16,000 → **13,266 train / 2,734 test** (1,105 human / 1,629 AI), code 7,224 → **5,779 / 1,445**; essay LogReg **91.70 %**, F1 **0.928**, AUC **0.972** [0.966–0.977]; ensemble AUC **0.9620** [0.9557, 0.9680]; band 0.80 FPR **0.18 %** / recall **61.39 %** / precision **99.80 %**; holdout 640 docs **33.9 %** flagged @0.80, 310 ≥300-word units **23.5 %** false-accusation rate, 77 reliable docs **7.8 %**, 56 modern-AI essays recall **100 %**; `models/evaluation_report.json`, `models/holdout_report.json`; all measurement tools re-run on the grouped split |
+| 2026-12-17 | **Phase 1 Option A report parity** — prose-only segment units, sentence flag at 0.80, 20 % document rule (`*%` / `inconclusive` below it), 300-word essay / 12-line code reliability floor, 30-word hard refusal; smoothed ±3-sentence dense-head logits shifted so the mean prose logit equals the document logit; mirrored in the offline browser heuristic, UI and `.txt` / `.csv` reports | The report shape now matches the Turnitin-style reference without training a separate segment model, and non-prose units can no longer inflate the prose denominator | `models/segment_report.json` all six acceptance tests pass (417-word AI essay band `ai` 100 %; human holdout unit recorded false positive 93.95 % doc / 100 % report; numbered fixture **29.93 % → 80.00 %**, identical under pre-Phase-1 `predict.py`; 121 words → `reliable: false`; 25 words refused; bullets 10 units → 6 prose / 4 non-prose); `verify.py` **209 / 209** offline; `tools/check_frontend_offline.py` **15 / 15**; `tools/audit_docs.py` **73 assertions, 0 failed** |
 
 **How to keep this file honest.** After a code change that alters behaviour, run:
 
@@ -1223,8 +1303,11 @@ python -m tools.measure_compression        # compression readings, only if that 
 python -m tools.measure_forensics          # punctuation / transport / drift, only if that code changed
 python -m tools.measure_code_tells         # code structure, only if that code changed
 python -m tools.measure_formulaic          # formulaic gate rates and operating-point cost
-python verify.py                           # 187 contract + README checks
-python verify.py --api http://127.0.0.1:8000   # 241 with the live API
+python -m tools.measure_holdout            # pre-2022 human + 2026 AI holdout with CIs
+python -m tools.measure_segment_report     # Phase 1 report-parity acceptance tests
+python tools/check_frontend_offline.py     # browser offline heuristic ↔ Python parity (needs Node)
+python verify.py                           # 209 offline contract + README checks
+python verify.py --api http://127.0.0.1:8000   # --api adds the live API checks
 ```
 
 Then add one row above with the date, what changed, why, and the artifact that proves

@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -73,10 +73,12 @@ def build_matrix(df: pd.DataFrame) -> np.ndarray:
     return X
 
 
-def cv_auc(X: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    splitter = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+def cv_auc(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> tuple[float, float]:
+    # Prompt-grouped folds (Phase 0): same rule as the main split, so rows from
+    # one prompt never sit on both sides of a fold.
+    splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
     aucs = []
-    for train_idx, test_idx in splitter.split(X, y):
+    for train_idx, test_idx in splitter.split(X, y, groups):
         model = make_pipeline(
             StandardScaler(),
             LogisticRegression(C=1.0, max_iter=2000, random_state=RANDOM_STATE),
@@ -91,6 +93,8 @@ def main() -> None:
     df = pd.read_csv("data/processed/essays.csv")
     y = df["label"].to_numpy()
     X = build_matrix(df)
+    y = df["label"].to_numpy()
+    groups = df["group"].astype(str).to_numpy() if "group" in df.columns else y.astype(str)
     col = {name: i for i, name in enumerate(ORDER)}
 
     def block(names: list[str]) -> np.ndarray:
@@ -105,7 +109,7 @@ def main() -> None:
         ("linguistic only (8)", LINGUISTIC),
         ("tells only (16)", TELLS),
     ):
-        auc, sd = cv_auc(block(names), y)
+        auc, sd = cv_auc(block(names), y, groups)
         results[label] = {"auc": round(auc, 5), "sd": round(sd, 5), "features": len(names)}
         print(f"{label:26s} AUC {auc:.4f} ± {sd:.4f}")
 

@@ -209,6 +209,7 @@ def _build_aig_codeset(raw_dir: Path, force: bool) -> Path:
             _log(f"skip {src.name}: missing code/label column ({list(df.columns)[:6]})")
             continue
         model_col = _pick(df, ["llm", "model"])
+        problem_col = _pick(df, ["problem_id", "problem", "task_id"])
         out = pd.DataFrame(
             {
                 "text": df[code_col].astype(str).map(_clean_code),
@@ -219,6 +220,14 @@ def _build_aig_codeset(raw_dir: Path, force: bool) -> Path:
                     else pd.Series(["codeforces"] * len(df))
                 ),
                 "language": "python",
+                # Both AIGCodeSet files share the same 317 Codeforces problem ids.
+                # Carrying the id lets the split keep every solution to a problem
+                # on one side, so a memorised problem cannot leak across train/test.
+                "problem_id": (
+                    df[problem_col].astype(str)
+                    if problem_col is not None
+                    else pd.Series([""] * len(df))
+                ),
             }
         )
         out = out[out["label"].notna()]
@@ -237,15 +246,50 @@ def _build_aig_codeset(raw_dir: Path, force: bool) -> Path:
 
 
 # ------------------------------------------------------------------------ normalisers
+# `modern_llm_2026.csv` is deliberately NOT in this tuple. Its 640 filter-passing
+# human documents are the pre-2022 / public-domain FPR holdout and its 56 modern
+# AI rows are the OOD smoke test; neither may be seen during training.
+TRAIN_ESSAY_FILES = ("train_essays.csv", "daigt_external.csv", "daigt_v4_magic.csv")
+
+
+def _essay_groups(df: pd.DataFrame, fname: str, prompt_col: str | None, source_col: str | None) -> pd.Series:
+    """Stable group key carried into processed data and the train/test split.
+
+    Arguments to external and magic share the same 15 prompt names, so both use
+    the `prompt::` namespace; the same prompt must never sit on both sides of the
+    split. `train_essays.csv` only carries numeric prompt ids (`prompt_id` 0/1)
+    whose mapping to the named prompts is not published, so those get their own
+    namespace instead of being guessed at.
+    """
+    stem = fname.replace(".csv", "")
+    if prompt_col is not None:
+        vals = df[prompt_col].astype(str).str.strip()
+        prefix = "train_essays::prompt_id::" if stem == "train_essays" else "prompt::"
+        groups = prefix + vals
+    elif source_col is not None:
+        groups = f"{stem}::source::" + df[source_col].astype(str).str.strip()
+    else:
+        groups = pd.Series([f"{stem}::row::{i}" for i in range(len(df))], index=df.index)
+    bad = groups.str.lower().isin({"", "nan", "none", "prompt::nan", "train_essays::prompt_id::nan"})
+    if bad.any():
+        if source_col is not None:
+            fallback = f"{stem}::source::" + df[source_col].astype(str).str.strip()
+        else:
+            fallback = pd.Series([f"{stem}::row::{i}" for i in range(len(df))], index=df.index)
+        groups = groups.where(~bad, fallback)
+    return groups
+
+
 def _normalise_essays() -> tuple[pd.DataFrame, list[dict]]:
     frames: list[pd.DataFrame] = []
     ledger: list[dict] = []
 
-    for fname in ("train_essays.csv", "daigt_external.csv", "daigt_v4_magic.csv", "modern_llm_2026.csv"):
+    for fname in TRAIN_ESSAY_FILES:
         path = C.DATA_RAW / fname
         if not path.exists():
             _log(f"missing {fname} (skipped)")
             continue
+        stem = fname.replace(".csv", "")
         df = _read_csv(path)
         text_col = _pick(df, ["text", "essay", "content", "essay_text"])
         label_col = _pick(df, ["generated", "label", "is_ai", "ai_generated"])
@@ -253,7 +297,9 @@ def _normalise_essays() -> tuple[pd.DataFrame, list[dict]]:
             _log(f"skip {fname}: columns not recognised -> {list(df.columns)[:8]}")
             continue
 
-        source_col = _pick(df, ["source", "model", "prompt_name"])
+        source_col = _pick(df, ["source", "model", "prompt_name", "prompt_id"])
+        prompt_col = _pick(df, ["prompt_name", "prompt_id", "prompt"])
+        groups = _essay_groups(df, fname, prompt_col, source_col)
         out = pd.DataFrame(
             {
                 "text": df[text_col].astype(str).map(_clean_text),
@@ -261,9 +307,10 @@ def _normalise_essays() -> tuple[pd.DataFrame, list[dict]]:
                 "source": (
                     df[source_col].astype(str).str.slice(0, 60)
                     if source_col is not None
-                    else pd.Series([fname.replace(".csv", "")] * len(df))
+                    else pd.Series([stem] * len(df))
                 ),
                 "origin": fname,
+                "group": groups,
             }
         )
         out = out[out["label"].notna()]
@@ -276,9 +323,10 @@ def _normalise_essays() -> tuple[pd.DataFrame, list[dict]]:
                 "rows_used": int(len(out)),
                 "human": int((out["label"] == 0).sum()),
                 "ai": int((out["label"] == 1).sum()),
+                "groups": int(out["group"].nunique()),
             }
         )
-        _log(f"loaded  {fname}: {len(out):,} usable rows")
+        _log(f"loaded  {fname}: {len(out):,} usable rows, {out['group'].nunique()} groups")
         frames.append(out)
 
     if not frames:
@@ -292,6 +340,128 @@ def _normalise_essays() -> tuple[pd.DataFrame, list[dict]]:
     return df, ledger
 
 
+def _benchmark_frame(raw_dir: Path) -> pd.DataFrame:
+    """Build the 2026 benchmark rows (640 human + 56 AI) with the same filters
+    used by `_build_bench_2026`, reading the raw JSONL directly so `esl` survives."""
+    records: list[dict] = []
+    for fname in C.BENCH_2026_FILES:
+        src = raw_dir / fname
+        if not src.exists():
+            continue
+        with open(src, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                text = _clean_text(row.get("text", ""))
+                if len(text) < C.MIN_ESSAY_CHARS or _english_ratio(text) < 0.82:
+                    continue
+                label = _coerce_label(pd.Series([row.get("label", "human")])).iloc[0]
+                if label is None:
+                    continue
+                records.append(
+                    {
+                        "id": str(row.get("id", "")),
+                        "text": text,
+                        "label": int(label),
+                        "source": str(row.get("source", "bench2026")),
+                        "genre": str(row.get("genre", "")),
+                        "topic": str(row.get("topic", "")),
+                        "esl": bool(row.get("esl", False)),
+                    }
+                )
+    df = pd.DataFrame.from_records(records)
+    if len(df):
+        df = df.drop_duplicates(subset=["text"]).reset_index(drop=True)
+    return df
+
+
+def _concat_units(df: pd.DataFrame, min_words: int = 300, min_tail_words: int = 30) -> pd.DataFrame:
+    """Concatenate short human documents of one source into >= `min_words` units.
+
+    The benchmark's pre-2022 human documents average 158-250 words, below the
+    300-word reliability floor. Both views are kept: the per-document FPR (n
+    documents) and this length-reliable unit view (n units, every document used
+    exactly once, source never mixed inside a unit).
+    """
+    units: list[dict] = []
+    for source, grp in df.groupby("source", sort=True):
+        buf: list[str] = []
+        words = 0
+        for _, row in grp.iterrows():
+            buf.append(str(row["text"]))
+            words += len(str(row["text"]).split())
+            if words >= min_words:
+                units.append(
+                    {
+                        "unit_id": f"{source}::u{sum(1 for u in units if u['source'] == source):03d}",
+                        "source": source,
+                        "label": 0,
+                        "docs": len(buf),
+                        "words": words,
+                        "text": "\n\n".join(buf),
+                    }
+                )
+                buf, words = [], 0
+        if buf and words >= min_tail_words:
+            same = [u for u in units if u["source"] == source]
+            if same:
+                last = same[-1]
+                last["text"] = last["text"] + "\n\n" + "\n\n".join(buf)
+                last["docs"] += len(buf)
+                last["words"] += words
+            else:
+                units.append(
+                    {
+                        "unit_id": f"{source}::u{len(units):03d}",
+                        "source": source,
+                        "label": 0,
+                        "docs": len(buf),
+                        "words": words,
+                        "text": "\n\n".join(buf),
+                    }
+                )
+    return pd.DataFrame.from_records(units)
+
+
+def _build_eval_sets(raw_dir: Path) -> dict:
+    """Write the two held-out essay evaluation sets + the provenance block.
+
+    * fpr_holdout.csv  — pre-2022 / public-domain human docs, document level
+    * fpr_units.csv    — the same docs concatenated per source to >=300 words
+    * ood_2026_ai.csv  — 56 modern-generator rows (5 generators), smoke test only
+    """
+    bench = _benchmark_frame(raw_dir)
+    if bench.empty:
+        _log("2026 benchmark: no raw JSONL files, skipping holdout sets")
+        return {}
+    human = bench[bench["label"] == 0].reset_index(drop=True)
+    ood = bench[bench["label"] == 1].reset_index(drop=True)
+    human.insert(0, "doc_id", [f"fpr-{i:04d}" for i in range(len(human))])
+    units = _concat_units(human)
+
+    human.to_csv(C.FPR_HOLDOUT_CSV, index=False, encoding="utf-8")
+    units.to_csv(C.FPR_UNITS_CSV, index=False, encoding="utf-8")
+    ood.to_csv(C.OOD_2026_CSV, index=False, encoding="utf-8")
+    _log(
+        f"holdout: {len(human):,} pre-2022 human docs ({human['source'].value_counts().to_dict()})"
+        f" -> {len(units):,} >=300-word units; OOD AI {len(ood):,}"
+    )
+    return {
+        "fpr_holdout_docs": int(len(human)),
+        "fpr_holdout_by_source": {k: int(v) for k, v in human["source"].value_counts().items()},
+        "fpr_holdout_words_mean": round(float(human["text"].str.split().str.len().mean()), 1),
+        "fpr_units": int(len(units)),
+        "fpr_units_words_mean": round(float(units["words"].mean()), 1) if len(units) else 0.0,
+        "ood_2026_ai": int(len(ood)),
+        "ood_2026_ai_by_generator": {k: int(v) for k, v in ood["source"].value_counts().items()},
+    }
+
+
 def _normalise_code() -> tuple[pd.DataFrame, list[dict]]:
     path = C.DATA_RAW / "aig_codeset.csv"
     if not path.exists():
@@ -301,6 +471,10 @@ def _normalise_code() -> tuple[pd.DataFrame, list[dict]]:
     df["label"] = df["label"].astype(int)
     df["modality"] = "code"
     df["origin"] = "aig_codeset.csv"
+    if "problem_id" in df.columns:
+        df["group"] = "codeforces::" + df["problem_id"].fillna("").astype(str)
+    else:
+        df["group"] = ["code::row::" + str(i) for i in range(len(df))]
     df = df.drop_duplicates(subset=["text"]).reset_index(drop=True)
     ledger = [
         {
@@ -308,6 +482,7 @@ def _normalise_code() -> tuple[pd.DataFrame, list[dict]]:
             "rows_used": int(len(df)),
             "human": int((df["label"] == 0).sum()),
             "ai": int((df["label"] == 1).sum()),
+            "groups": int(df["group"].nunique()),
         }
     ]
     return df, ledger
@@ -346,6 +521,7 @@ def build_processed(per_class_cap: int = C.DEFAULT_PER_CLASS_CAP, force: bool = 
 
     essays, essay_ledger = _normalise_essays()
     code, code_ledger = _normalise_code()
+    eval_provenance = _build_eval_sets(C.DATA_RAW)
 
     essays_bal = balance(essays, per_class_cap)
     code_bal = balance(code, per_class_cap)
@@ -361,6 +537,7 @@ def build_processed(per_class_cap: int = C.DEFAULT_PER_CLASS_CAP, force: bool = 
             "balanced_rows": int(len(essays_bal)),
             "human": int((essays_bal["label"] == 0).sum()),
             "ai": int((essays_bal["label"] == 1).sum()),
+            "groups": int(essays_bal["group"].nunique()),
             "sources": essay_ledger,
         },
         "code": {
@@ -368,7 +545,16 @@ def build_processed(per_class_cap: int = C.DEFAULT_PER_CLASS_CAP, force: bool = 
             "balanced_rows": int(len(code_bal)),
             "human": int((code_bal["label"] == 0).sum()),
             "ai": int((code_bal["label"] == 1).sum()),
+            "groups": int(code_bal["group"].nunique()),
             "sources": code_ledger,
+        },
+        "eval": eval_provenance,
+        "split_policy": {
+            "group_column": "group",
+            "essay_group": "prompt name for daigt_external + daigt_v4_magic (shared namespace); train_essays prompt_id in its own namespace",
+            "code_group": "codeforces problem_id — every solution to a problem stays on one side",
+            "strategy": C.SPLIT_STRATEGY,
+            "train_pool": "train_essays + daigt_external + daigt_v4_magic only; modern_llm_2026 excluded",
         },
         "raw_sources": {k: v["url"] for k, v in C.DATASET_SOURCES.items()},
         "note": "All rows are real public research data. No synthetic samples are generated.",

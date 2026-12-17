@@ -1,0 +1,1177 @@
+{
+  "generated_at": "2026-12-17T08:44:04+00:00",
+  "seed": 42,
+  "bootstrap_resamples": 1000,
+  "thresholds": {
+    "human_max": 0.65,
+    "ai_min": 0.8
+  },
+  "sentence_rule": {
+    "flag_at": 0.8,
+    "doc_rule_percent": 20.0,
+    "reliable_essay_words": 300
+  },
+  "score_definitions": {
+    "ensemble": "verdict.model_probability - weighted ensemble before human relief / formulaic floor",
+    "shipped": "verdict.ai_probability - after human relief and formulaic floor",
+    "sentence_rule": "verdict.band == 'ai' (>= 20% of prose sentences at >= 0.80)"
+  },
+  "trained_on": {
+    "generated_at": "2026-12-17T05:32:39+00:00",
+    "essay_split": {
+      "strategy": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out",
+      "group_source": "group",
+      "n_train": 13266,
+      "n_test": 2734,
+      "train_human": 6895,
+      "train_ai": 6371,
+      "test_human": 1105,
+      "test_ai": 1629,
+      "groups_total": 17,
+      "groups_train": 14,
+      "groups_test": 3,
+      "group_overlap": 0,
+      "test_groups": [
+        "prompt::Grades for extracurricular activities",
+        "prompt::Seeking multiple opinions",
+        "train_essays::prompt_id::0"
+      ]
+    },
+    "code_split": {
+      "strategy": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out",
+      "group_source": "group",
+      "n_train": 5779,
+      "n_test": 1445,
+      "train_human": 3564,
+      "train_ai": 2215,
+      "test_human": 891,
+      "test_ai": 554,
+      "groups_total": 7224,
+      "groups_train": 5779,
+      "groups_test": 1445,
+      "group_overlap": 0
+    },
+    "rows": {
+      "essay": {
+        "train": 13266,
+        "test": 2734
+      },
+      "code": {
+        "train": 5779,
+        "test": 1445
+      }
+    }
+  },
+  "fpr_holdout_docs": {
+    "n": 640,
+    "by_source_counts": {
+      "human-pmc-esl": 179,
+      "human-wikipedia-pre2022": 155,
+      "pd-literature": 306
+    },
+    "words_mean": 206.1,
+    "words_median": 188.0,
+    "words_min": 62,
+    "words_max": 556,
+    "overall": {
+      "mean_shipped_probability": 0.5795,
+      "median_shipped_probability": 0.5907,
+      "mean_ensemble_probability": 0.595,
+      "median_ensemble_probability": 0.6066,
+      "reliable_rate": {
+        "rate": 0.1203,
+        "hits": 77,
+        "n": 640,
+        "ci95": [
+          0.0953,
+          0.1453
+        ]
+      },
+      "ensemble": {
+        "at_0.65": {
+          "rate": 0.4797,
+          "hits": 307,
+          "n": 640,
+          "ci95": [
+            0.4437,
+            0.5188
+          ]
+        },
+        "at_0.80": {
+          "rate": 0.3391,
+          "hits": 217,
+          "n": 640,
+          "ci95": [
+            0.3031,
+            0.375
+          ]
+        }
+      },
+      "shipped": {
+        "at_0.65": {
+          "rate": 0.4641,
+          "hits": 297,
+          "n": 640,
+          "ci95": [
+            0.4281,
+            0.5016
+          ]
+        },
+        "at_0.80": {
+          "rate": 0.3391,
+          "hits": 217,
+          "n": 640,
+          "ci95": [
+            0.3031,
+            0.375
+          ]
+        }
+      },
+      "sentence_rule": {
+        "band_ai_rate": {
+          "rate": 0.3875,
+          "hits": 248,
+          "n": 640,
+          "ci95": [
+            0.35,
+            0.4219
+          ]
+        },
+        "mean_flagged_percent": 33.12,
+        "mean_report_percent": 83.29,
+        "numeric_report_rows": 248
+      }
+    },
+    "by_source": {
+      "human-pmc-esl": {
+        "n": 179,
+        "overall": {
+          "mean_shipped_probability": 0.8101,
+          "median_shipped_probability": 0.8482,
+          "mean_ensemble_probability": 0.8167,
+          "median_ensemble_probability": 0.8482,
+          "reliable_rate": {
+            "rate": 0.0503,
+            "hits": 9,
+            "n": 179,
+            "ci95": [
+              0.0223,
+              0.0838
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 0.8994,
+              "hits": 161,
+              "n": 179,
+              "ci95": [
+                0.8547,
+                0.9387
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.7151,
+              "hits": 128,
+              "n": 179,
+              "ci95": [
+                0.6536,
+                0.7821
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 0.8939,
+              "hits": 160,
+              "n": 179,
+              "ci95": [
+                0.8492,
+                0.933
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.7151,
+              "hits": 128,
+              "n": 179,
+              "ci95": [
+                0.6536,
+                0.7821
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.7598,
+              "hits": 136,
+              "n": 179,
+              "ci95": [
+                0.6983,
+                0.8214
+              ]
+            },
+            "mean_flagged_percent": 66.19,
+            "mean_report_percent": 86.08,
+            "numeric_report_rows": 136
+          }
+        }
+      },
+      "human-wikipedia-pre2022": {
+        "n": 155,
+        "overall": {
+          "mean_shipped_probability": 0.7613,
+          "median_shipped_probability": 0.8212,
+          "mean_ensemble_probability": 0.7713,
+          "median_ensemble_probability": 0.8212,
+          "reliable_rate": {
+            "rate": 0.0065,
+            "hits": 1,
+            "n": 155,
+            "ci95": [
+              0.0,
+              0.0194
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 0.8258,
+              "hits": 128,
+              "n": 155,
+              "ci95": [
+                0.7613,
+                0.8903
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.5613,
+              "hits": 87,
+              "n": 155,
+              "ci95": [
+                0.4839,
+                0.6387
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 0.7935,
+              "hits": 123,
+              "n": 155,
+              "ci95": [
+                0.729,
+                0.8581
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.5613,
+              "hits": 87,
+              "n": 155,
+              "ci95": [
+                0.4839,
+                0.6387
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.6065,
+              "hits": 94,
+              "n": 155,
+              "ci95": [
+                0.5355,
+                0.6774
+              ]
+            },
+            "mean_flagged_percent": 54.58,
+            "mean_report_percent": 88.48,
+            "numeric_report_rows": 94
+          }
+        }
+      },
+      "pd-literature": {
+        "n": 306,
+        "overall": {
+          "mean_shipped_probability": 0.3526,
+          "median_shipped_probability": 0.3162,
+          "mean_ensemble_probability": 0.376,
+          "median_ensemble_probability": 0.348,
+          "reliable_rate": {
+            "rate": 0.219,
+            "hits": 67,
+            "n": 306,
+            "ci95": [
+              0.1699,
+              0.2647
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 0.0588,
+              "hits": 18,
+              "n": 306,
+              "ci95": [
+                0.0359,
+                0.085
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.0065,
+              "hits": 2,
+              "n": 306,
+              "ci95": [
+                0.0,
+                0.0163
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 0.0458,
+              "hits": 14,
+              "n": 306,
+              "ci95": [
+                0.0261,
+                0.0719
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.0065,
+              "hits": 2,
+              "n": 306,
+              "ci95": [
+                0.0,
+                0.0163
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.0588,
+              "hits": 18,
+              "n": 306,
+              "ci95": [
+                0.0327,
+                0.0882
+              ]
+            },
+            "mean_flagged_percent": 2.9,
+            "mean_report_percent": 35.06,
+            "numeric_report_rows": 18
+          }
+        }
+      }
+    },
+    "reliable_subset": {
+      "n": 77,
+      "mean_shipped_probability": 0.3729,
+      "median_shipped_probability": 0.3582,
+      "mean_ensemble_probability": 0.398,
+      "median_ensemble_probability": 0.3821,
+      "reliable_rate": {
+        "rate": 1.0,
+        "hits": 77,
+        "n": 77,
+        "ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "ensemble": {
+        "at_0.65": {
+          "rate": 0.1039,
+          "hits": 8,
+          "n": 77,
+          "ci95": [
+            0.039,
+            0.1688
+          ]
+        },
+        "at_0.80": {
+          "rate": 0.0779,
+          "hits": 6,
+          "n": 77,
+          "ci95": [
+            0.026,
+            0.1429
+          ]
+        }
+      },
+      "shipped": {
+        "at_0.65": {
+          "rate": 0.1039,
+          "hits": 8,
+          "n": 77,
+          "ci95": [
+            0.039,
+            0.1688
+          ]
+        },
+        "at_0.80": {
+          "rate": 0.0779,
+          "hits": 6,
+          "n": 77,
+          "ci95": [
+            0.026,
+            0.1429
+          ]
+        }
+      },
+      "sentence_rule": {
+        "band_ai_rate": {
+          "rate": 0.0779,
+          "hits": 6,
+          "n": 77,
+          "ci95": [
+            0.026,
+            0.1429
+          ]
+        },
+        "mean_flagged_percent": 6.15,
+        "mean_report_percent": 73.92,
+        "numeric_report_rows": 6
+      }
+    }
+  },
+  "fpr_units": {
+    "n": 310,
+    "by_source_counts": {
+      "human-pmc-esl": 78,
+      "human-wikipedia-pre2022": 64,
+      "pd-literature": 168
+    },
+    "words_mean": 425.5,
+    "words_median": 417.5,
+    "overall": {
+      "mean_shipped_probability": 0.4885,
+      "median_shipped_probability": 0.4573,
+      "mean_ensemble_probability": 0.5082,
+      "median_ensemble_probability": 0.501,
+      "reliable_rate": {
+        "rate": 0.9806,
+        "hits": 304,
+        "n": 310,
+        "ci95": [
+          0.9645,
+          0.9935
+        ]
+      },
+      "ensemble": {
+        "at_0.65": {
+          "rate": 0.3935,
+          "hits": 122,
+          "n": 310,
+          "ci95": [
+            0.3451,
+            0.442
+          ]
+        },
+        "at_0.80": {
+          "rate": 0.2355,
+          "hits": 73,
+          "n": 310,
+          "ci95": [
+            0.1903,
+            0.2806
+          ]
+        }
+      },
+      "shipped": {
+        "at_0.65": {
+          "rate": 0.371,
+          "hits": 115,
+          "n": 310,
+          "ci95": [
+            0.3225,
+            0.4194
+          ]
+        },
+        "at_0.80": {
+          "rate": 0.2355,
+          "hits": 73,
+          "n": 310,
+          "ci95": [
+            0.1903,
+            0.2806
+          ]
+        }
+      },
+      "sentence_rule": {
+        "band_ai_rate": {
+          "rate": 0.3484,
+          "hits": 108,
+          "n": 310,
+          "ci95": [
+            0.3,
+            0.4
+          ]
+        },
+        "mean_flagged_percent": 22.04,
+        "mean_report_percent": 60.11,
+        "numeric_report_rows": 108
+      }
+    },
+    "by_source": {
+      "human-pmc-esl": {
+        "n": 78,
+        "overall": {
+          "mean_shipped_probability": 0.8061,
+          "median_shipped_probability": 0.843,
+          "mean_ensemble_probability": 0.8191,
+          "median_ensemble_probability": 0.843,
+          "reliable_rate": {
+            "rate": 0.9231,
+            "hits": 72,
+            "n": 78,
+            "ci95": [
+              0.859,
+              0.9744
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 0.9359,
+              "hits": 73,
+              "n": 78,
+              "ci95": [
+                0.8718,
+                0.9872
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.6538,
+              "hits": 51,
+              "n": 78,
+              "ci95": [
+                0.5385,
+                0.7692
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 0.8974,
+              "hits": 70,
+              "n": 78,
+              "ci95": [
+                0.8205,
+                0.9615
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.6538,
+              "hits": 51,
+              "n": 78,
+              "ci95": [
+                0.5385,
+                0.7692
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.859,
+              "hits": 67,
+              "n": 78,
+              "ci95": [
+                0.7821,
+                0.9359
+              ]
+            },
+            "mean_flagged_percent": 55.21,
+            "mean_report_percent": 63.05,
+            "numeric_report_rows": 67
+          }
+        }
+      },
+      "human-wikipedia-pre2022": {
+        "n": 64,
+        "overall": {
+          "mean_shipped_probability": 0.7215,
+          "median_shipped_probability": 0.7077,
+          "mean_ensemble_probability": 0.7428,
+          "median_ensemble_probability": 0.75,
+          "reliable_rate": {
+            "rate": 1.0,
+            "hits": 64,
+            "n": 64,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 0.75,
+              "hits": 48,
+              "n": 64,
+              "ci95": [
+                0.6406,
+                0.8594
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.3438,
+              "hits": 22,
+              "n": 64,
+              "ci95": [
+                0.2188,
+                0.4688
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 0.6875,
+              "hits": 44,
+              "n": 64,
+              "ci95": [
+                0.5781,
+                0.7969
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.3438,
+              "hits": 22,
+              "n": 64,
+              "ci95": [
+                0.2188,
+                0.4688
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.5938,
+              "hits": 38,
+              "n": 64,
+              "ci95": [
+                0.4844,
+                0.7188
+              ]
+            },
+            "mean_flagged_percent": 35.99,
+            "mean_report_percent": 57.58,
+            "numeric_report_rows": 38
+          }
+        }
+      },
+      "pd-literature": {
+        "n": 168,
+        "overall": {
+          "mean_shipped_probability": 0.2523,
+          "median_shipped_probability": 0.2303,
+          "mean_ensemble_probability": 0.2745,
+          "median_ensemble_probability": 0.2552,
+          "reliable_rate": {
+            "rate": 1.0,
+            "hits": 168,
+            "n": 168,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 0.006,
+              "hits": 1,
+              "n": 168,
+              "ci95": [
+                0.0,
+                0.0179
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.0,
+              "hits": 0,
+              "n": 168,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 0.006,
+              "hits": 1,
+              "n": 168,
+              "ci95": [
+                0.0,
+                0.0179
+              ]
+            },
+            "at_0.80": {
+              "rate": 0.0,
+              "hits": 0,
+              "n": 168,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.0179,
+              "hits": 3,
+              "n": 168,
+              "ci95": [
+                0.0,
+                0.0417
+              ]
+            },
+            "mean_flagged_percent": 1.33,
+            "mean_report_percent": 26.64,
+            "numeric_report_rows": 3
+          }
+        }
+      }
+    }
+  },
+  "ood_2026_ai": {
+    "n": 56,
+    "by_generator_counts": {
+      "claude-haiku-4-5": 12,
+      "claude-opus-5": 12,
+      "gpt-4.1": 12,
+      "gpt-oss-120b": 12,
+      "qwen-3.8-27b": 8
+    },
+    "words_mean": 245.6,
+    "words_median": 243.0,
+    "words_min": 197,
+    "words_max": 298,
+    "overall": {
+      "mean_shipped_probability": 0.9267,
+      "median_shipped_probability": 0.9263,
+      "mean_ensemble_probability": 0.9267,
+      "median_ensemble_probability": 0.9263,
+      "reliable_rate": {
+        "rate": 0.0,
+        "hits": 0,
+        "n": 56,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "ensemble": {
+        "at_0.65": {
+          "rate": 1.0,
+          "hits": 56,
+          "n": 56,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "at_0.80": {
+          "rate": 1.0,
+          "hits": 56,
+          "n": 56,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "shipped": {
+        "at_0.65": {
+          "rate": 1.0,
+          "hits": 56,
+          "n": 56,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "at_0.80": {
+          "rate": 1.0,
+          "hits": 56,
+          "n": 56,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "sentence_rule": {
+        "band_ai_rate": {
+          "rate": 0.8214,
+          "hits": 46,
+          "n": 56,
+          "ci95": [
+            0.7143,
+            0.9107
+          ]
+        },
+        "mean_flagged_percent": 96.7,
+        "mean_report_percent": 96.7,
+        "numeric_report_rows": 46
+      }
+    },
+    "by_generator": {
+      "claude-haiku-4-5": {
+        "n": 12,
+        "overall": {
+          "mean_shipped_probability": 0.9343,
+          "median_shipped_probability": 0.9325,
+          "mean_ensemble_probability": 0.9343,
+          "median_ensemble_probability": 0.9325,
+          "reliable_rate": {
+            "rate": 0.0,
+            "hits": 0,
+            "n": 12,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 0.1667,
+              "hits": 2,
+              "n": 12,
+              "ci95": [
+                0.0,
+                0.4167
+              ]
+            },
+            "mean_flagged_percent": 100.0,
+            "mean_report_percent": 100.0,
+            "numeric_report_rows": 2
+          }
+        }
+      },
+      "claude-opus-5": {
+        "n": 12,
+        "overall": {
+          "mean_shipped_probability": 0.8937,
+          "median_shipped_probability": 0.8952,
+          "mean_ensemble_probability": 0.8937,
+          "median_ensemble_probability": 0.8952,
+          "reliable_rate": {
+            "rate": 0.0,
+            "hits": 0,
+            "n": 12,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "mean_flagged_percent": 94.17,
+            "mean_report_percent": 94.17,
+            "numeric_report_rows": 12
+          }
+        }
+      },
+      "gpt-4.1": {
+        "n": 12,
+        "overall": {
+          "mean_shipped_probability": 0.9477,
+          "median_shipped_probability": 0.9431,
+          "mean_ensemble_probability": 0.9477,
+          "median_ensemble_probability": 0.9431,
+          "reliable_rate": {
+            "rate": 0.0,
+            "hits": 0,
+            "n": 12,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "mean_flagged_percent": 100.0,
+            "mean_report_percent": 100.0,
+            "numeric_report_rows": 12
+          }
+        }
+      },
+      "gpt-oss-120b": {
+        "n": 12,
+        "overall": {
+          "mean_shipped_probability": 0.9381,
+          "median_shipped_probability": 0.9358,
+          "mean_ensemble_probability": 0.9381,
+          "median_ensemble_probability": 0.9358,
+          "reliable_rate": {
+            "rate": 0.0,
+            "hits": 0,
+            "n": 12,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 1.0,
+              "hits": 12,
+              "n": 12,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "mean_flagged_percent": 96.88,
+            "mean_report_percent": 96.88,
+            "numeric_report_rows": 12
+          }
+        }
+      },
+      "qwen-3.8-27b": {
+        "n": 8,
+        "overall": {
+          "mean_shipped_probability": 0.9161,
+          "median_shipped_probability": 0.9158,
+          "mean_ensemble_probability": 0.9161,
+          "median_ensemble_probability": 0.9158,
+          "reliable_rate": {
+            "rate": 0.0,
+            "hits": 0,
+            "n": 8,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "ensemble": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 8,
+              "n": 8,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 8,
+              "n": 8,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "shipped": {
+            "at_0.65": {
+              "rate": 1.0,
+              "hits": 8,
+              "n": 8,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "at_0.80": {
+              "rate": 1.0,
+              "hits": 8,
+              "n": 8,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          },
+          "sentence_rule": {
+            "band_ai_rate": {
+              "rate": 1.0,
+              "hits": 8,
+              "n": 8,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "mean_flagged_percent": 94.44,
+            "mean_report_percent": 94.44,
+            "numeric_report_rows": 8
+          }
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 114.6
+}

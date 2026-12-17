@@ -19,6 +19,20 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 
+def grouped_test_indices(df) -> np.ndarray:
+    """Test-row indices from the same group-disjoint split training uses.
+
+    Phase 0 replaced the random row split with StratifiedGroupKFold fold 0
+    (`src.train.grouped_split`). Every measurement tool goes through this helper
+    so its "held-out" numbers are measured on the rows the model never saw.
+    """
+    from src.train import grouped_split
+
+    y = df["label"].to_numpy(dtype=int)
+    _, test_idx, _ = grouped_split(df, y)
+    return test_idx
+
+
 def within_quartile_auc(values: np.ndarray, y: np.ndarray, sizes: np.ndarray) -> float:
     """AUC recomputed inside size quartiles, weighted by quartile size."""
     edges = np.quantile(sizes, [0.0, 0.25, 0.5, 0.75, 1.0])

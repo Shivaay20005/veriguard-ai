@@ -1,35 +1,33 @@
 {
-  "built_at": "2026-11-14T19:50:24+00:00",
+  "built_at": "2026-12-17T04:45:27+00:00",
   "per_class_cap": 8000,
   "essay": {
-    "total_available": 53861,
+    "total_available": 53165,
     "balanced_rows": 16000,
     "human": 8000,
     "ai": 8000,
+    "groups": 17,
     "sources": [
       {
         "file": "train_essays.csv",
         "rows_used": 1378,
         "human": 1375,
-        "ai": 3
+        "ai": 3,
+        "groups": 2
       },
       {
         "file": "daigt_external.csv",
         "rows_used": 44863,
         "human": 27370,
-        "ai": 17493
+        "ai": 17493,
+        "groups": 15
       },
       {
         "file": "daigt_v4_magic.csv",
         "rows_used": 8306,
         "human": 0,
-        "ai": 8306
-      },
-      {
-        "file": "modern_llm_2026.csv",
-        "rows_used": 696,
-        "human": 640,
-        "ai": 56
+        "ai": 8306,
+        "groups": 15
       }
     ]
   },
@@ -38,14 +36,42 @@
     "balanced_rows": 7224,
     "human": 4455,
     "ai": 2769,
+    "groups": 7224,
     "sources": [
       {
         "file": "aig_codeset.csv",
         "rows_used": 7224,
         "human": 4455,
-        "ai": 2769
+        "ai": 2769,
+        "groups": 7224
       }
     ]
+  },
+  "eval": {
+    "fpr_holdout_docs": 640,
+    "fpr_holdout_by_source": {
+      "pd-literature": 306,
+      "human-pmc-esl": 179,
+      "human-wikipedia-pre2022": 155
+    },
+    "fpr_holdout_words_mean": 206.1,
+    "fpr_units": 310,
+    "fpr_units_words_mean": 425.5,
+    "ood_2026_ai": 56,
+    "ood_2026_ai_by_generator": {
+      "claude-opus-5": 12,
+      "gpt-4.1": 12,
+      "gpt-oss-120b": 12,
+      "claude-haiku-4-5": 12,
+      "qwen-3.8-27b": 8
+    }
+  },
+  "split_policy": {
+    "group_column": "group",
+    "essay_group": "prompt name for daigt_external + daigt_v4_magic (shared namespace); train_essays prompt_id in its own namespace",
+    "code_group": "codeforces problem_id \u2014 every solution to a problem stays on one side",
+    "strategy": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out",
+    "train_pool": "train_essays + daigt_external + daigt_v4_magic only; modern_llm_2026 excluded"
   },
   "raw_sources": {
     "train_essays.csv": "https://raw.githubusercontent.com/iamjr15/Ensemble-AI-Text-Detection/master/train_essays.csv",

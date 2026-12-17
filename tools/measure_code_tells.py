@@ -25,12 +25,11 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import spearmanr
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import train_test_split
 
 from src import config as C
 from src.code_tells import code_signals
 from src.data_loader import load_code
-from tools.measure_common import stacked_cv_auc, within_quartile_auc
+from tools.measure_common import grouped_test_indices, stacked_cv_auc, within_quartile_auc
 
 OUT = Path("models/code_tell_measurements.json")
 PRED_CACHE = Path(tempfile.gettempdir()) / "veriguard_code_test_predictions.npz"
@@ -39,12 +38,9 @@ SKIP = {"import_names", "guard_types", "debug_examples"}
 
 def split_texts() -> tuple[list[str], np.ndarray]:
     df = load_code()
-    texts = df["text"].astype(str).tolist()
-    y = df["label"].to_numpy(dtype=int)
-    _, X_test, _, y_test = train_test_split(
-        texts, y, test_size=C.TEST_SIZE, random_state=C.RANDOM_STATE, stratify=y
-    )
-    return list(X_test), y_test
+    test_idx = grouped_test_indices(df)
+    texts = df["text"].astype(str).iloc[test_idx].tolist()
+    return texts, df["label"].to_numpy(dtype=int)[test_idx]
 
 
 def flatten(signals: dict) -> dict[str, float]:
@@ -160,8 +156,8 @@ def main() -> None:
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "split": {"documents": int(len(texts)), "test_size": C.TEST_SIZE,
-                  "random_state": C.RANDOM_STATE},
+        "split": {"documents": int(len(texts)), "strategy": C.SPLIT_STRATEGY,
+                  "group_disjoint": True, "random_state": C.RANDOM_STATE},
         "method": {
             "imports": "regex import blocks; alphabetical check per contiguous block",
             "guards": "raise/throw, isinstance, assert, None-check, negative-check and try counts",

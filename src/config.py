@@ -256,9 +256,29 @@ def artifact(name: str) -> Path:
 
 
 EVAL_REPORT = artifact("evaluation_report.json")
+HOLDOUT_REPORT = artifact("holdout_report.json")
 PROVENANCE_JSON = DATA_PROCESSED / "provenance.json"
 ESSAY_TRAIN_CSV = DATA_PROCESSED / "essays.csv"
 CODE_TRAIN_CSV = DATA_PROCESSED / "code.csv"
+# Holdout sets written by src/data_loader.py; never merged into training.
+FPR_HOLDOUT_CSV = DATA_PROCESSED / "fpr_holdout.csv"
+FPR_UNITS_CSV = DATA_PROCESSED / "fpr_units.csv"
+OOD_2026_CSV = DATA_PROCESSED / "ood_2026_ai.csv"
+
+# Grouped-split policy (Phase 0). `StratifiedGroupKFold` gives the same 20%
+# held-out share while keeping all rows of a prompt/problem on one side.
+SPLIT_FOLDS = 5
+SPLIT_STRATEGY = "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out"
+BOOTSTRAP_RESAMPLES = 1000
+
+# Report-parity policy (Phase 1, docs/turnitin-parity-guide.md §5).
+# A sentence counts as flagged at 0.80; the numeric report percent is only
+# shown when at least 20% of prose sentences are flagged, otherwise "*%".
+RELIABLE_ESSAY_WORDS = 300
+RELIABLE_CODE_LINES = 12
+SEGMENT_WINDOW = 3          # prose sentences either side averaged per sentence
+SEGMENT_FLAG_AT = 0.80
+SEGMENT_DOC_RULE = 0.20
 
 # ------------------------------------------------------------------------ text router
 CODE_EXTENSIONS = {".py", ".java", ".cpp", ".cc", ".c", ".js", ".ts", ".cs", ".go", ".rs"}

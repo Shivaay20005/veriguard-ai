@@ -1916,6 +1916,16 @@
     const segments = buildOfflineSegments(text, detected, prob);
     const high = segments.filter((s) => s.label === "ai-high").length;
     const medium = segments.filter((s) => s.label === "ai-medium").length;
+    const proseSegments = segments.filter((s) => s.is_prose !== false);
+    const flaggedProse = proseSegments.filter((s) => s.ai_probability >= SEGMENT_FLAG_AT - 1e-9).length;
+    const proseRule = segmentRule(flaggedProse, proseSegments.length);
+    const proseSource = String(text || "").replace(F_URL, " ").replace(F_IMAGE, " ");
+    const essayWords = (proseSource.match(/[A-Za-z][A-Za-z'-]*/g) || []).length;
+    const codeLines = String(text || "").split(/\r\n?|\n/).filter((line) => line.trim()).length;
+    const wordCount = detected === "essay" ? essayWords : text.split(/\s+/).filter(Boolean).length;
+    const reliable = detected === "essay"
+      ? essayWords >= RELIABLE_ESSAY_WORDS
+      : codeLines >= RELIABLE_CODE_LINES;
 
     // Evidence mirrors: same numbers the API returns, so the panel cannot
     // disagree with the exported report about what was observed.
@@ -1956,6 +1966,13 @@
         },
         formulaic: formulaicOverride,
         confidence: round(Math.abs(prob - 0.5) * 200, 2),
+        report_percent: proseRule.report_percent,
+        flagged_percent: proseRule.flagged_percent,
+        band: proseRule.band,
+        reliable,
+        words: wordCount,
+        prose_sentences: proseSegments.length,
+        total_sentences: segments.length,
       },
       models: [],
       features: rows,
@@ -1974,6 +1991,14 @@
         total: segments.length, ai_high: high, ai_medium: medium,
         human_safe: segments.length - high - medium,
         flagged_ratio: round((high + medium * 0.5) / Math.max(1, segments.length), 4),
+        prose: proseRule.prose,
+        non_prose: segments.length - proseRule.prose,
+        flagged_prose: proseRule.flagged_prose,
+        flagged_percent: proseRule.flagged_percent,
+        report_percent: proseRule.report_percent,
+        band: proseRule.band,
+        flag_at: proseRule.flag_at,
+        doc_rule_percent: proseRule.doc_rule_percent,
       },
       telemetry: {
         elapsed_ms: 0, chars: text.length, words: text.split(/\s+/).filter(Boolean).length,
@@ -2017,86 +2042,220 @@
     return 1 / (1 + Math.exp(-z));
   }
 
+  const SEGMENT_FLAG_AT = 0.80;
+  const SEGMENT_HUMAN_MAX = 0.65;
+  const SEGMENT_DOC_RULE = 0.20;
+  const SEGMENT_WINDOW = 3;
+  const RELIABLE_ESSAY_WORDS = 300;
+  const RELIABLE_CODE_LINES = 12;
+  const NON_PROSE_LINE = /^\s{0,8}(?:[-*+\u2022\u00b7]\s+|\d{1,3}[.)\]:]\s+|#{1,6}\s+|\||>|```|<[a-zA-Z][^>]*>)/;
+
+  /* Guide §5.4, mirrored in the browser: bullets, headings, tables, quotes,
+     fences, HTML, fragments under five words and inline-code lines never
+     enter the prose denominator. */
+  function isProseUnit(sentence) {
+    const s = String(sentence || "");
+    if (!s.trim()) return false;
+    if (NON_PROSE_LINE.test(s)) return false;
+    if (fWords(s).length < 5) return false;
+    if ((s.match(/`/g) || []).length >= 2 || (s.match(/{/g) || []).length >= 2) return false;
+    return true;
+  }
+
+  function lineBlockKind(line) {
+    if (/^\s*```/.test(line)) return "fence";
+    if (/^\s{0,8}[-*+\u2022\u00b7]\s+\S/.test(line)) return "bullet";
+    if (/^\s{0,8}\d{1,3}[.)\]:]\s+\S/.test(line)) return "list_item";
+    if (/^\s{0,3}#{1,6}\s+/.test(line)) return "heading";
+    if (/^\s*\|/.test(line)) return "table";
+    if (/^\s*>/.test(line)) return "quote";
+    if (/^\s*<[a-zA-Z][^>]*>/.test(line)) return "html";
+    return null;
+  }
+
+  /* Mirrors src/segment_model.py::segment_units: block lines stay their own
+     non-prose units, paragraphs are buffered and split into sentences. */
+  function segmentUnits(text) {
+    const units = [];
+    let buffer = [];
+    let inFence = false;
+    const flush = () => {
+      if (!buffer.length) return;
+      const paragraph = buffer.join(" ");
+      buffer = [];
+      splitSentences(paragraph).forEach((sentence) => units.push({
+        text: sentence, kind: "sentence", is_prose: isProseUnit(sentence),
+      }));
+    };
+    String(text || "").replace(/\r\n?/g, "\n").split("\n").forEach((raw) => {
+      const stripped = raw.trim();
+      if (!stripped) { flush(); return; }
+      if (/^```/.test(stripped)) {
+        flush();
+        inFence = !inFence;
+        units.push({ text: stripped, kind: "fence", is_prose: false });
+        return;
+      }
+      if (inFence) {
+        units.push({ text: stripped, kind: "code", is_prose: false });
+        return;
+      }
+      const kind = lineBlockKind(stripped);
+      if (kind) {
+        flush();
+        units.push({ text: stripped, kind, is_prose: false });
+        return;
+      }
+      buffer.push(stripped);
+    });
+    flush();
+    return units;
+  }
+
+  function segmentLabel(prob) {
+    if (prob >= SEGMENT_FLAG_AT) return "ai-high";
+    if (prob >= SEGMENT_HUMAN_MAX) return "ai-medium";
+    return "human-safe";
+  }
+
+  /* Guide §5.2: numeric report percent only at or above the 20% rule. */
+  function segmentRule(flagged, prose) {
+    if (!prose) {
+      return {
+        flagged_prose: 0, prose: 0, flagged_percent: null, report_percent: null,
+        band: "inconclusive", flag_at: SEGMENT_FLAG_AT,
+        doc_rule_percent: SEGMENT_DOC_RULE * 100,
+      };
+    }
+    const pct = round((100 * flagged) / prose, 2);
+    const numeric = pct >= SEGMENT_DOC_RULE * 100 - 1e-9;
+    return {
+      flagged_prose: flagged, prose, flagged_percent: pct,
+      report_percent: numeric ? pct : null,
+      band: numeric ? "ai" : "inconclusive",
+      flag_at: SEGMENT_FLAG_AT, doc_rule_percent: SEGMENT_DOC_RULE * 100,
+    };
+  }
+
   function buildOfflineSegments(text, mode, docProb) {
     const rows = [];
     if (mode === "essay") {
-      const units = splitSentences(text).slice(0, 80).map((sentence) => {
-        // The displayed sentence keeps its enumerator (the highlighter matches
-        // source offsets); the features read it without the number.
-        const f = essayFeatures(stripLineMarkers(sentence));
-        return { sentence, f, hits: buzzwordHits(sentence) };
-      });
+      const units = segmentUnits(text).slice(0, 400);
       const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
       const sd = (a) => {
         const m = mean(a);
         return Math.sqrt(mean(a.map((v) => (v - m) * (v - m)))) || 1;
       };
-      const lens = units.map((u) => u.f.avg_sentence_length || 0);
-      const ttrs = units.map((u) => (u.f.type_token_ratio ?? 1));
+      const scored = [];
+      units.forEach((unit, i) => {
+        if (!unit.is_prose) {
+          rows.push({
+            index: i, type: "sentence", kind: unit.kind, text: unit.text,
+            local: clamp(docProb, 0.001, 0.999),
+            reason: `non-prose (${unit.kind}) — excluded from the prose denominator`,
+            drivers: [], buzzwords: buzzwordHits(unit.text).slice(0, 3).map((h) => h.term),
+            is_prose: false,
+          });
+          return;
+        }
+        // The displayed sentence keeps its enumerator (the highlighter matches
+        // source offsets); the features read it without the number.
+        const f = essayFeatures(stripLineMarkers(unit.text));
+        scored.push({ unit, index: i, f, hits: buzzwordHits(unit.text) });
+      });
+      const lens = scored.map((u) => u.f.avg_sentence_length || 0);
+      const ttrs = scored.map((u) => (u.f.type_token_ratio ?? 1));
       const lm = mean(lens), ls = sd(lens), tm = mean(ttrs), ts = sd(ttrs);
 
-      units.forEach((u, i) => {
+      scored.forEach((u, pos) => {
         const drivers = [];
         if (u.hits.length) drivers.push(`LLM buzzwords (${u.hits.slice(0, 2).map((h) => h.term).join(", ")})`);
-        if (lens[i] > 24) drivers.push("long single sentence");
-        if (ttrs[i] < 0.55) drivers.push("narrow vocabulary");
+        if (lens[pos] > 24) drivers.push("long single sentence");
+        if (ttrs[pos] < 0.55) drivers.push("narrow vocabulary");
         /* local score = standardised stylometry + cue hits, squashed.
            Every term is measured from this document, nothing invented. */
         const local = sigmoidOf(
-          0.85 * ((lens[i] - lm) / ls) +
-          0.6 * (-(ttrs[i] - tm) / ts) +
+          0.85 * ((lens[pos] - lm) / ls) +
+          0.6 * (-(ttrs[pos] - tm) / ts) +
           u.hits.length * 0.85
         );
         rows.push({
-          index: i, type: "sentence", text: u.sentence,
+          index: u.index, type: "sentence", kind: "sentence", text: u.unit.text,
           local: clamp(local, 0.06, 0.94),
           reason: drivers.join(" + ") || "statistically unremarkable",
           drivers, buzzwords: u.hits.slice(0, 3).map((h) => h.term),
+          is_prose: true,
         });
       });
-    } else {
-      /* Same construction as the Python scan: score a nine-line window with the
-         four measured line statistics, then let the document score set the level. */
-      const units = [];
-      text.split("\n").forEach((line, i) => {
-        if (line.trim()) units.push({ index: i + 1, line });
-      });
-      const ref = REFERENCE.code;
-      const names = Object.keys(ref.weights);
-      const rowsRaw = units.map((unit, pos) => {
-        const start = Math.max(0, pos - 4);
-        const end = Math.min(units.length, pos + 5);
-        const f = codeFeatures(units.slice(start, end).map((u) => u.line).join("\n"));
-        let z = 0;
-        const contribs = [];
-        for (const name of names) {
-          const human = ref.human[name] ?? 0;
-          const ai = ref.ai[name] ?? 1;
-          const spread = Math.abs(ai - human) || Math.abs(human) * 0.2 + 1;
-          const contribution = ref.weights[name] * clamp((f[name] - human) / spread, -3, 3);
-          z += contribution;
-          contribs.push([name, contribution]);
-        }
-        const drivers = contribs
-          .filter(([, c]) => Math.abs(c) > 0.25)
-          .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
-          .slice(0, 2)
-          .map(([n]) => REASON_TEXT[n] || n);
-        return { index: unit.index, line: unit.line, z, drivers };
-      });
-      const meanZ = rowsRaw.reduce((s, k) => s + k.z, 0) / (rowsRaw.length || 1);
-      const sdZ = Math.sqrt(
-        rowsRaw.reduce((s, k) => s + (k.z - meanZ) * (k.z - meanZ), 0) / (rowsRaw.length || 1)
-      ) || 1;
-      rowsRaw.forEach((k) => {
-        rows.push({
-          index: k.index, type: "line", text: k.line,
-          local: clamp(sigmoidOf((k.z - meanZ) / sdZ), 0.06, 0.94),
-          reason: k.drivers.join(" + ") || "statistically unremarkable",
-          drivers: k.drivers, buzzwords: k.drivers,
+
+      /* Guide §5.1 Option A, mirrored: smooth over ±3 prose sentences, then
+         shift every prose logit so the prose mean equals the document logit.
+         Non-prose units stay at the document probability. */
+      const proseRows = rows.filter((r) => r.is_prose);
+      if (proseRows.length) {
+        const smoothed = proseRows.map((_, pos) => {
+          const lo = Math.max(0, pos - SEGMENT_WINDOW);
+          const hi = Math.min(proseRows.length, pos + SEGMENT_WINDOW + 1);
+          return mean(proseRows.slice(lo, hi).map((r) => r.local));
         });
-      });
+        proseRows.forEach((r, i) => { r.local = smoothed[i]; });
+        const meanZ = mean(proseRows.map((r) => logitOf(r.local)));
+        const shift = logitOf(docProb) - meanZ;
+        proseRows.forEach((r) => { r.local = sigmoidOf(logitOf(r.local) + shift); });
+      }
+      return rows
+        .sort((a, b) => a.index - b.index)
+        .slice(0, 400)
+        .map((r) => ({
+          index: r.index, type: r.type, kind: r.kind, text: r.text,
+          ai_probability: round(r.is_prose ? r.local : docProb, 4),
+          label: segmentLabel(r.is_prose ? r.local : docProb),
+          reason: r.reason, drivers: r.drivers, buzzwords: r.buzzwords,
+          is_prose: r.is_prose,
+        }));
     }
+
+    /* Same construction as the Python scan: score a nine-line window with the
+       four measured line statistics, then let the document score set the level. */
+    const units = [];
+    text.split("\n").forEach((line, i) => {
+      if (line.trim()) units.push({ index: i + 1, line });
+    });
+    const ref = REFERENCE.code;
+    const names = Object.keys(ref.weights);
+    const rowsRaw = units.map((unit, pos) => {
+      const start = Math.max(0, pos - 4);
+      const end = Math.min(units.length, pos + 5);
+      const f = codeFeatures(units.slice(start, end).map((u) => u.line).join("\n"));
+      let z = 0;
+      const contribs = [];
+      for (const name of names) {
+        const human = ref.human[name] ?? 0;
+        const ai = ref.ai[name] ?? 1;
+        const spread = Math.abs(ai - human) || Math.abs(human) * 0.2 + 1;
+        const contribution = ref.weights[name] * clamp((f[name] - human) / spread, -3, 3);
+        z += contribution;
+        contribs.push([name, contribution]);
+      }
+      const drivers = contribs
+        .filter(([, c]) => Math.abs(c) > 0.25)
+        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+        .slice(0, 2)
+        .map(([n]) => REASON_TEXT[n] || n);
+      return { index: unit.index, line: unit.line, z, drivers };
+    });
+    const meanZ = rowsRaw.reduce((s, k) => s + k.z, 0) / (rowsRaw.length || 1);
+    const sdZ = Math.sqrt(
+      rowsRaw.reduce((s, k) => s + (k.z - meanZ) * (k.z - meanZ), 0) / (rowsRaw.length || 1)
+    ) || 1;
+    rowsRaw.forEach((k) => {
+      rows.push({
+        index: k.index, type: "line", kind: "line", text: k.line,
+        local: clamp(sigmoidOf((k.z - meanZ) / sdZ), 0.06, 0.94),
+        reason: k.drivers.join(" + ") || "statistically unremarkable",
+        drivers: k.drivers, buzzwords: k.drivers, is_prose: true,
+      });
+    });
 
     const capped = rows.slice(0, 120);
     if (!capped.length) return capped;
@@ -2105,14 +2264,15 @@
        page mean equals the document logit. Ranking is local, the level is the
        document score — never an invented absolute number per sentence. */
     const docZ = logitOf(docProb);
-    const meanZ = capped.reduce((sum, r) => sum + logitOf(r.local), 0) / capped.length;
+    const segMeanZ = capped.reduce((sum, r) => sum + logitOf(r.local), 0) / capped.length;
     return capped.map((r) => {
-      const p = sigmoidOf(docZ + logitOf(r.local) - meanZ);
+      const p = sigmoidOf(docZ + logitOf(r.local) - segMeanZ);
       return {
-        index: r.index, type: r.type, text: r.text,
+        index: r.index, type: r.type, kind: r.kind, text: r.text,
         ai_probability: round(p, 4),
-        label: p >= 0.65 ? "ai-high" : p >= 0.45 ? "ai-medium" : "human-safe",
+        label: segmentLabel(p),
         reason: r.reason, drivers: r.drivers, buzzwords: r.buzzwords,
+        is_prose: true,
       };
     });
   }
@@ -2232,15 +2392,25 @@
     return line;
   }
 
+  /* Mirrors the API's prose floor: under 30 words (and not explicit code) the
+     request is refused rather than scored. Exported for the parity harness. */
+  function shortTextMessage(rawText, selectedMode) {
+    const text = String(rawText || "").trim();
+    const route = detectMode(text, null);
+    const words = text.split(/\s+/).filter(Boolean).length;
+    if (selectedMode !== "code" && words < MIN_ESSAY_WORDS && route.code_score < SHORT_TEXT_CODE_BYPASS) {
+      return `Text too short for reliable analysis. Please enter at least ${MIN_ESSAY_WORDS} words.`;
+    }
+    return null;
+  }
+
   async function runScan() {
     if (state.scanning) return;
     const text = $("#editor").value.trim();
-    const route = detectMode(text, null);
-    const words = text.split(/\s+/).filter(Boolean).length;
-    if (state.mode !== "code" && words < MIN_ESSAY_WORDS && route.code_score < SHORT_TEXT_CODE_BYPASS) {
-      const message = `That's too short to judge. Add at least ${MIN_ESSAY_WORDS} words and try again.`;
-      toast(message, "error", 6000);
-      clearResultView(message);
+    const shortMessage = shortTextMessage(text, state.mode);
+    if (shortMessage) {
+      toast(shortMessage, "error", 6000);
+      clearResultView(shortMessage);
       $("#editor").focus();
       return;
     }
@@ -2445,8 +2615,43 @@
     $("#verdict-sub").textContent = `${modeLabel} · ${offline ? "checked in your browser" : "checked on our server"}`;
     $("#stat-risk").textContent =
       { low: "Low", medium: "Unclear", high: "High" }[result.verdict.risk] || "—";
-    $("#stat-segments").textContent = `${result.segment_summary.ai_high} of ${result.segment_summary.total}`;
+    const summary = result.segment_summary || {};
+    const verdict = result.verdict || {};
+    $("#stat-segments").textContent = summary.prose != null
+      ? `${summary.flagged_prose ?? 0} of ${summary.prose} prose`
+      : `${summary.ai_high} of ${summary.total}`;
     $("#stat-mode").textContent = modeLabel;
+
+    /* Phase 1 report parity: two deliberately different numbers, labelled
+       apart — the whole-document classifier vs the flagged-sentence aggregate. */
+    const parity = $("#parity-grid");
+    if (parity) {
+      parity.hidden = false;
+      $("#parity-document").textContent = `${Number(verdict.ai_percent ?? 0).toFixed(1)}%`;
+      const numeric = verdict.band === "ai" && verdict.report_percent != null;
+      $("#parity-flagged").textContent = numeric
+        ? `${Number(verdict.report_percent).toFixed(1)}%`
+        : "*%";
+      const note = $("#parity-flagged-note");
+      if (note) {
+        const prose = summary.prose != null
+          ? ` · ${summary.flagged_prose ?? 0}/${summary.prose} prose`
+          : "";
+        note.textContent = numeric
+          ? `prose sentences at 80%+ · 20% rule${prose}`
+          : `below the 20% rule — not a number${prose}`;
+      }
+    }
+    const banner = $("#reliability-banner");
+    if (banner) {
+      const reliable = verdict.reliable !== false;
+      banner.hidden = reliable;
+      if (!reliable) {
+        banner.textContent = result.mode === "code"
+          ? `Under ${RELIABLE_CODE_LINES} lines: the line aggregate is not a file-level verdict.`
+          : `Under ${RELIABLE_ESSAY_WORDS} words: the sentence aggregate is not a document verdict.`;
+      }
+    }
 
     const hashBlock = $("#hash-block");
     hashBlock.hidden = false;
@@ -2501,7 +2706,11 @@
     const grid = view.closest(".attribution-grid");
     if (grid) grid.classList.toggle("is-code", result.mode === "code");
     const summary = $("#segment-summary");
-    summary.innerHTML = `<strong>${result.segment_summary.ai_high}</strong> strong · <strong>${result.segment_summary.ai_medium}</strong> some · <strong>${result.segment_summary.human_safe}</strong> nothing notable`;
+    const segStats = result.segment_summary || {};
+    const proseNote = segStats.prose != null
+      ? ` · <strong>${segStats.flagged_prose ?? 0}</strong> flagged of <strong>${segStats.prose}</strong> prose`
+      : "";
+    summary.innerHTML = `<strong>${segStats.ai_high}</strong> strong · <strong>${segStats.ai_medium}</strong> some · <strong>${segStats.human_safe}</strong> nothing notable${proseNote}`;
 
     if (!result.segments.length) {
       view.innerHTML = '<div class="empty-state"><p>No segments extracted.</p></div>';
@@ -3316,6 +3525,16 @@
       "-".repeat(78),
       `Result         : ${r.verdict.label}`,
       `AI likelihood  : ${r.verdict.ai_percent.toFixed(2)}%`,
+      `Document model : ${r.verdict.ai_percent.toFixed(2)}% (whole-text classifier, ai_percent)`,
+      `Flagged prose  : ${r.segment_summary.flagged_prose ?? 0}/${r.segment_summary.prose ?? r.segment_summary.total} prose sentences at 80%+`
+        + (r.verdict.band === "ai" && r.verdict.report_percent != null
+          ? ` -> report ${r.verdict.report_percent.toFixed(1)}%`
+          : " -> report *% (below the 20% rule)"),
+      `Reliability    : ${r.verdict.reliable === false
+        ? (r.mode === "code"
+          ? `short code sample — under ${RELIABLE_CODE_LINES} lines`
+          : `UNDER ${RELIABLE_ESSAY_WORDS} words — the sentence aggregate is not a document verdict`)
+        : `reliable (${r.verdict.words ?? r.telemetry.words} ${r.mode === "code" ? "words" : "words"})`}`,
       `Model raw P(AI): ${r.verdict.model_percent != null ? r.verdict.model_percent.toFixed(2) : r.verdict.ai_percent.toFixed(2)}%`,
       ...(r.verdict.human_relief && r.verdict.human_relief.applied_points > 0
         ? [`Human phrases  : lowered the score by ${r.verdict.human_relief.applied_points.toFixed(2)} points`
@@ -3452,6 +3671,11 @@
       "SEGMENT ATTRIBUTION",
       "-".repeat(78),
       `${r.segment_summary.ai_high} high · ${r.segment_summary.ai_medium} medium · ${r.segment_summary.human_safe} clean of ${r.segment_summary.total}`,
+      ...(r.segment_summary.prose != null
+        ? [`prose ${r.segment_summary.prose} · non-prose ${r.segment_summary.non_prose} (excluded from the denominator) · flagged prose ${r.segment_summary.flagged_prose}`
+          + ` (${r.segment_summary.flagged_percent == null ? "—" : r.segment_summary.flagged_percent.toFixed(1) + "%"})`
+          + ` · band ${r.segment_summary.band}`]
+        : []),
     );
     r.segments.filter((s) => s.label !== "human-safe").slice(0, 20).forEach((s) => {
       lines.push(`  [${(s.ai_probability * 100).toFixed(1)}%] ${s.text.slice(0, 96).replace(/\n/g, " ")}`);
@@ -3479,6 +3703,12 @@
     push("meta", "mode", r.mode);
     push("verdict", "label", r.verdict.label);
     push("verdict", "ai_probability", r.verdict.ai_probability);
+    if (r.verdict.report_percent !== undefined) {
+      push("verdict", "report_percent", r.verdict.report_percent == null ? "" : r.verdict.report_percent);
+    }
+    if (r.verdict.band !== undefined) push("verdict", "band", r.verdict.band);
+    if (r.verdict.reliable !== undefined) push("verdict", "reliable", r.verdict.reliable);
+    if (r.verdict.words !== undefined) push("verdict", "words", r.verdict.words);
     if (r.verdict.model_probability != null) push("verdict", "model_probability", r.verdict.model_probability);
     if (r.verdict.human_relief) {
       push("verdict", "human_relief_points", r.verdict.human_relief.applied_points);
@@ -3494,7 +3724,16 @@
     push("verdict", "risk", r.verdict.risk);
     r.models.forEach((m) => push("model", m.short, m.ai_probability));
     r.top_drivers.forEach((d) => push("driver", d.feature, `${d.value} | share ${d.share}`));
-    r.segments.forEach((s) => push("segment", s.index, `${s.ai_probability} | ${s.label} | ${s.reason}`));
+    if (r.segment_summary.prose !== undefined) {
+      push("segments", "total", r.segment_summary.total);
+      push("segments", "prose", r.segment_summary.prose);
+      push("segments", "non_prose", r.segment_summary.non_prose);
+      push("segments", "flagged_prose", r.segment_summary.flagged_prose);
+      push("segments", "flagged_percent", r.segment_summary.flagged_percent == null ? "" : r.segment_summary.flagged_percent);
+      push("segments", "report_percent", r.segment_summary.report_percent == null ? "" : r.segment_summary.report_percent);
+      push("segments", "band", r.segment_summary.band);
+    }
+    r.segments.forEach((s) => push("segment", s.index, `${s.ai_probability} | ${s.label} | ${s.is_prose === false ? "non-prose" : "prose"} | ${s.reason}`));
     (r.tells || []).forEach((t) => push("tell", `${t.kind}:${t.label}`, `count=${t.count} | ${(t.examples || []).slice(0, 3).join(", ")}`));
     const provenance = r.provenance || {};
     if (provenance.available) {
@@ -3771,5 +4010,7 @@
     syllables, lexicalProfile, surfaceTells, essayFeatures, codeFeatures,
     humanSignals, artifactFlags, punctuationMetrics, semanticDrift, codeSignals,
     stripLineMarkers, formulaicSignals, applyFormulaicOverride, invisibleScan,
+    offlineAnalyze, detectMode, splitSentences, segmentUnits, segmentRule,
+    buildOfflineSegments, shortTextMessage,
   };
 })();

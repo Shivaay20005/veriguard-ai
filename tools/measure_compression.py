@@ -26,12 +26,11 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import spearmanr
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import train_test_split
 
 from src import config as C
 from src.compression import compression_metrics
 from src.data_loader import load_essays
-from tools.measure_common import stacked_cv_auc, within_quartile_auc
+from tools.measure_common import grouped_test_indices, stacked_cv_auc, within_quartile_auc
 
 PRED_CACHE = Path(tempfile.gettempdir()) / "veriguard_essay_test_predictions.npz"
 OUT = Path("models/compression_measurements.json")
@@ -47,12 +46,9 @@ KEYS = (
 
 def split_texts() -> tuple[list[str], np.ndarray]:
     df = load_essays()
-    texts = df["text"].astype(str).tolist()
-    y = df["label"].to_numpy(dtype=int)
-    _, X_test, _, y_test = train_test_split(
-        texts, y, test_size=C.TEST_SIZE, random_state=C.RANDOM_STATE, stratify=y
-    )
-    return X_test, y_test
+    test_idx = grouped_test_indices(df)
+    texts = df["text"].astype(str).iloc[test_idx].tolist()
+    return texts, df["label"].to_numpy(dtype=int)[test_idx]
 
 
 def ensemble_predictions(texts: list[str]) -> np.ndarray:
@@ -185,8 +181,8 @@ def main() -> None:
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "split": {"documents": int(len(texts)), "test_size": C.TEST_SIZE,
-                  "random_state": C.RANDOM_STATE},
+        "split": {"documents": int(len(texts)), "strategy": C.SPLIT_STRATEGY,
+                  "group_disjoint": True, "random_state": C.RANDOM_STATE},
         "method": {
             "zlib_ratio": "len(zlib.compress(text, 6)) / len(text.encode())",
             "gzip_ratio": "len(gzip.compress(text, 6, mtime=0)) / len(text.encode())",
