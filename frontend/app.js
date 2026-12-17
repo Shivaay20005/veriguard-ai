@@ -1272,6 +1272,159 @@
     };
   }
 
+  /* ─────────────── pre-scoring normalizer (mirrors src/normalize.py) ───────────────
+     Strips/records zero-width characters, stray bidi controls, soft hyphens,
+     exotic spaces and Cyrillic/Greek/Latin look-alike letters inside tokens
+     that contain an ASCII Latin letter. Pure-script words are left alone so
+     the English gate still refuses them; Devanagari joiners and RTL bidi are
+     preserved. Scoring reads the normalized text; sha256 and provenance keep
+     describing the original submission. */
+  const HOMOGLYPHS = {
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p",
+    "\u0441": "c", "\u0443": "y", "\u0445": "x", "\u0456": "i",
+    "\u0458": "j", "\u0455": "s", "\u0501": "d", "\u04bb": "h",
+    "\u051b": "q", "\u051d": "w", "\u04cf": "l",
+    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K",
+    "\u041c": "M", "\u041d": "H", "\u041e": "O", "\u0420": "P",
+    "\u0421": "C", "\u0422": "T", "\u0423": "Y", "\u0425": "X",
+    "\u0406": "I", "\u0408": "J", "\u0405": "S", "\u0500": "D",
+    "\u04ba": "H", "\u051a": "Q", "\u051c": "W", "\u04c0": "I",
+    "\u03b1": "a", "\u03b2": "b", "\u03b5": "e", "\u03b9": "i",
+    "\u03ba": "k", "\u03bd": "v", "\u03bf": "o", "\u03c1": "p",
+    "\u03c4": "t", "\u03c5": "u", "\u03c7": "x", "\u03f2": "c",
+    "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z",
+    "\u0397": "H", "\u0399": "I", "\u039a": "K", "\u039c": "M",
+    "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T",
+    "\u03a5": "Y", "\u03a7": "X", "\u03f9": "C",
+    "\u0261": "g", "\u0251": "a", "\u026a": "i", "\u0280": "R",
+    "\u0274": "N", "\u0299": "B", "\u1d04": "C", "\u1d07": "E",
+    "\u1d0f": "O", "\u1d18": "P", "\u1d1b": "T",
+  };
+  const NORMALIZE_FAMILIES = [
+    "zero_width", "bidi_control", "soft_hyphen", "homoglyph", "narrow_space", "exotic_space",
+  ];
+  const NORMALIZE_OFFSET_LIMIT = 200;
+  const NORMALIZE_NOTE = "Scoring and segment flags read the normalized text; sha256, provenance and the invisible-character inventory describe the original submission. Normalization is deterministic and is not evidence of authorship.";
+
+  function isRtlChar(char) {
+    const code = char.codePointAt(0);
+    if (code < 0x0590) return false;
+    return RTL_RANGES.some(([low, high]) => code >= low && code <= high);
+  }
+
+  function normalizeForScoring(rawText) {
+    const source = String(rawText || "");
+    const chars = Array.from(source);
+    const families = {};
+    NORMALIZE_FAMILIES.forEach((family) => { families[family] = 0; });
+    const offsets = [];
+    let offsetsTotal = 0;
+    let removedCount = 0;
+    let replacedCount = 0;
+    const hasRtl = chars.some((ch) => isRtlChar(ch) && /^\p{L}$/u.test(ch));
+    const isAsciiAlpha = (ch) => /^[A-Za-z]$/.test(ch);
+    const isNonAsciiLetter = (ch) => /\p{L}$/u.test(ch) && ch.codePointAt(0) > 0x7f;
+    const keepJoiner = (index) => {
+      const before = index > 0 ? chars[index - 1] : "";
+      const after = index + 1 < chars.length ? chars[index + 1] : "";
+      if ((before && isNonAsciiLetter(before)) || (after && isNonAsciiLetter(after))) return true;
+      return Boolean(
+        before && after
+        && before.codePointAt(0) >= 0x1f000 && after.codePointAt(0) >= 0x1f000
+      );
+    };
+
+    const filtered = [];
+    chars.forEach((char, index) => {
+      let family = null;
+      let replacement = null;
+      if (INVISIBLE_CLASSES.zero_width[char]) {
+        const keep = (char === "\u200c" || char === "\u200d") && keepJoiner(index);
+        if (!keep) { family = "zero_width"; replacement = ""; }
+      } else if (INVISIBLE_CLASSES.bidi_control[char]) {
+        if (!hasRtl) { family = "bidi_control"; replacement = ""; }
+      } else if (INVISIBLE_CLASSES.soft_hyphen[char]) {
+        family = "soft_hyphen"; replacement = "";
+      } else if (INVISIBLE_CLASSES.narrow_space[char]) {
+        family = "narrow_space"; replacement = " ";
+      } else if (INVISIBLE_CLASSES.exotic_space[char]) {
+        family = "exotic_space"; replacement = " ";
+      }
+      if (!family) {
+        filtered.push({ ch: char, index, family: null });
+        return;
+      }
+      families[family] += 1;
+      offsetsTotal += 1;
+      if (replacement === "") removedCount += 1;
+      else replacedCount += 1;
+      if (offsets.length < NORMALIZE_OFFSET_LIMIT) {
+        offsets.push({
+          index,
+          family,
+          original: `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`,
+          replacement,
+        });
+      }
+      if (replacement) filtered.push({ ch: replacement, index, family });
+    });
+
+    const outChars = filtered.map((row) => row.ch);
+    const mapSpan = (begin, end) => {
+      let hasLatin = false;
+      for (let pos = begin; pos < end; pos += 1) {
+        if (isAsciiAlpha(outChars[pos])) { hasLatin = true; break; }
+      }
+      if (!hasLatin) return;
+      for (let pos = begin; pos < end; pos += 1) {
+        const char = outChars[pos];
+        if (HOMOGLYPHS[char] === undefined) continue;
+        const originalChar = char;
+        const replacement = HOMOGLYPHS[char];
+        outChars[pos] = replacement;
+        families.homoglyph += 1;
+        replacedCount += 1;
+        offsetsTotal += 1;
+        if (offsets.length < NORMALIZE_OFFSET_LIMIT) {
+          offsets.push({
+            index: filtered[pos].index,
+            family: "homoglyph",
+            original: `U+${originalChar.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`,
+            replacement,
+          });
+        }
+      }
+    };
+    let spanStart = -1;
+    for (let pos = 0; pos <= outChars.length; pos += 1) {
+      const whitespace = pos === outChars.length || /\s/u.test(outChars[pos]);
+      if (whitespace) {
+        if (spanStart >= 0) { mapSpan(spanStart, pos); spanStart = -1; }
+      } else if (spanStart < 0) {
+        spanStart = pos;
+      }
+    }
+
+    const normalized = outChars.join("");
+    offsets.sort((a, b) => a.index - b.index);
+    return {
+      text: normalized,
+      record: {
+        changed: offsetsTotal > 0,
+        removed_count: removedCount,
+        replaced_count: replacedCount,
+        families,
+        offsets,
+        offsets_total: offsetsTotal,
+        offsets_truncated: offsetsTotal > offsets.length,
+        rtl_present: hasRtl,
+        original_length: chars.length,
+        normalized_length: Array.from(normalized).length,
+        note: NORMALIZE_NOTE,
+      },
+    };
+  }
+
   /* ─────────────── character + discourse forensics (mirrors src/forensics.py) ───────────────
      These readings never touch the verdict. They are displayed because a
      paraphrase tool rewrites words before it rewrites punctuation, and because
@@ -1858,8 +2011,12 @@
   }
 
   async function offlineAnalyze(text, mode) {
-    const detected = mode === "auto" ? detectMode(text, null).mode : mode;
-    const features = detected === "code" ? codeFeatures(text) : essayFeatures(text);
+    const rawText = String(text || "");
+    const normalized = normalizeForScoring(rawText);
+    const scoringText = normalized.text;
+    const normalization = normalized.record;
+    const detected = mode === "auto" ? detectMode(scoringText, null).mode : mode;
+    const features = detected === "code" ? codeFeatures(scoringText) : essayFeatures(scoringText);
     const ref = REFERENCE[detected];
     const names = Object.keys(ref.weights);
 
@@ -1891,16 +2048,16 @@
     // Same bounded relief the API applies: below the high band, no paste
     // artifacts, at most maxAbsolute points. Raw stays visible in the payload.
     const relief = detected === "essay"
-      ? humanSignals(text)
+      ? humanSignals(scoringText)
       : { total: 0, per_100_words: 0, boost: 0, relative_drop: 0, families: [] };
-    const artifacts = detected === "essay" ? artifactFlags(text) : [];
+    const artifacts = detected === "essay" ? artifactFlags(scoringText) : [];
     const modelProb = prob;
     let adjusted = prob;
     if (detected === "essay" && !artifacts.length && prob < 0.8) {
       adjusted = Math.max(prob * (1 - relief.relative_drop), prob - HUMAN_RELIEF.maxAbsolute);
     }
     const preOverride = adjusted;
-    const formulaic = detected === "essay" ? formulaicSignals(text) : {};
+    const formulaic = detected === "essay" ? formulaicSignals(scoringText) : {};
     let formulaicOverride = null;
     if (detected === "essay") {
       const appliedOverride = applyFormulaicOverride(adjusted, formulaic);
@@ -1913,38 +2070,42 @@
     rows.forEach((r) => { r.share = round(Math.abs(r.contribution) / totalAbs, 4); });
     rows.sort((a, b) => b.share - a.share);
 
-    const segments = buildOfflineSegments(text, detected, prob);
+    const segments = buildOfflineSegments(scoringText, detected, prob);
     const high = segments.filter((s) => s.label === "ai-high").length;
     const medium = segments.filter((s) => s.label === "ai-medium").length;
     const proseSegments = segments.filter((s) => s.is_prose !== false);
     const flaggedProse = proseSegments.filter((s) => s.ai_probability >= SEGMENT_FLAG_AT - 1e-9).length;
     const proseRule = segmentRule(flaggedProse, proseSegments.length);
-    const proseSource = String(text || "").replace(F_URL, " ").replace(F_IMAGE, " ");
+    const proseSource = String(scoringText || "").replace(F_URL, " ").replace(F_IMAGE, " ");
     const essayWords = (proseSource.match(/[A-Za-z][A-Za-z'-]*/g) || []).length;
-    const codeLines = String(text || "").split(/\r\n?|\n/).filter((line) => line.trim()).length;
-    const wordCount = detected === "essay" ? essayWords : text.split(/\s+/).filter(Boolean).length;
+    const codeLines = String(scoringText || "").split(/\r\n?|\n/).filter((line) => line.trim()).length;
+    const wordCount = detected === "essay" ? essayWords : scoringText.split(/\s+/).filter(Boolean).length;
     const reliable = detected === "essay"
       ? essayWords >= RELIABLE_ESSAY_WORDS
       : codeLines >= RELIABLE_CODE_LINES;
 
     // Evidence mirrors: same numbers the API returns, so the panel cannot
-    // disagree with the exported report about what was observed.
-    const forensics = detected === "essay" ? forensicSignals(text) : null;
-    const codeReadings = detected === "code" ? codeSignals(text) : null;
+    // disagree with the exported report about what was observed. Forensics,
+    // surface tells, provenance and compression describe the original
+    // submission (rawText); code readings score the normalized text.
+    const forensics = detected === "essay" ? forensicSignals(rawText) : null;
+    const codeReadings = detected === "code" ? codeSignals(scoringText) : null;
     const tells = detected === "essay"
       ? [
-          ...surfaceTells(text, (text.match(/[A-Za-z][A-Za-z'-]*/g) || [])),
-          ...forensicTells(text, forensics),
+          ...surfaceTells(rawText, (rawText.match(/[A-Za-z][A-Za-z'-]*/g) || [])),
+          ...forensicTells(rawText, forensics),
         ]
-      : (codeReadings ? codeTells(text, codeReadings) : []);
+      : (codeReadings ? codeTells(scoringText, codeReadings) : []);
 
     return {
       submission_id: Math.random().toString(16).slice(2, 14),
       sha256: null,
+      sha256_normalized: null,
+      normalization,
       timestamp: new Date().toISOString(),
       engine: "offline-heuristic",
       mode: detected,
-      routing: detectMode(text, null),
+      routing: detectMode(scoringText, null),
       verdict: {
         label: verdictLabel(prob),
         risk: prob >= 0.8 ? "high" : prob >= 0.65 ? "medium" : "low",
@@ -1980,8 +2141,8 @@
       forensics,
       code_signals: codeReadings,
       formulaic,
-      provenance: invisibleScan(text),
-      compression: await compressionMetrics(text),
+      provenance: invisibleScan(rawText),
+      compression: await compressionMetrics(rawText),
       top_drivers: rows.slice(0, 4).map((r) => ({
         feature: r.label, reason: r.reason, share: r.share,
         direction: r.direction, value: r.value, human_mean: r.human_mean, ai_mean: r.ai_mean,
@@ -2001,9 +2162,9 @@
         doc_rule_percent: proseRule.doc_rule_percent,
       },
       telemetry: {
-        elapsed_ms: 0, chars: text.length, words: text.split(/\s+/).filter(Boolean).length,
-        lines: text.split("\n").length,
-        sentences: detected === "essay" ? splitSentences(text).length : text.split("\n").length,
+        elapsed_ms: 0, chars: rawText.length, words: rawText.split(/\s+/).filter(Boolean).length,
+        lines: rawText.split("\n").length, normalized_chars: scoringText.length,
+        sentences: detected === "essay" ? splitSentences(scoringText).length : scoringText.split("\n").length,
         models_evaluated: 0, feature_dim: Object.keys(features).length, selected_terms: [],
       },
       model_context: { training_rows: null, trained_at: null, best_model: null, dataset_rows: null },
@@ -2464,6 +2625,7 @@
         await sleep(320); // let the scan sweep finish at least one pass
         result = await offlineAnalyze(text, state.mode);
         result.sha256 = await sha256Hex(text);
+        result.sha256_normalized = await sha256Hex(normalizeForScoring(text).text);
       }
       result.sha256 = result.sha256 || (await sha256Hex(text));
       const clientMs = Math.round(performance.now() - started);
@@ -3511,6 +3673,13 @@
 
   /* ────────────────────────────── report export ───────────────────────────── */
   function buildReportText(r) {
+    const norm = r.normalization || {};
+    const normFamilies = norm.families || {};
+    const normPresent = ["zero_width", "bidi_control", "soft_hyphen", "homoglyph", "narrow_space", "exotic_space"]
+      .filter((key) => normFamilies[key]).map((key) => `${key} ${normFamilies[key]}`).join(", ");
+    const normLine = norm.changed
+      ? `Normalization : ${norm.removed_count || 0} removed · ${norm.replaced_count || 0} replaced (${normPresent}) · scoring used the normalized text`
+      : "Normalization : no changes (scoring text = submission)";
     const lines = [
       "=".repeat(78),
       "VERIGUARD AI — AI WRITING CHECK REPORT",
@@ -3518,6 +3687,7 @@
       `Report ID     : ${r.submission_id}`,
       `Checked at    : ${r.timestamp}`,
       `Text fingerprint: ${r.sha256}`,
+      normLine,
       `Checked by    : ${r.engine === "python-ensemble" ? "five trained models" : "your browser (no backend)"}`,
       `Type          : ${r.mode === "code" ? "Code" : "Essay"}`,
       "",
@@ -3579,6 +3749,15 @@
       });
     }
     const provenance = r.provenance || {};
+    if (norm.changed) {
+      lines.push(
+        "", "PRE-SCORING NORMALIZATION (submission SHA-256 unchanged)", "-".repeat(78),
+        `  removed     ${norm.removed_count || 0} char(s) · zero-width ${normFamilies.zero_width || 0} · bidi ${normFamilies.bidi_control || 0} · soft hyphen ${normFamilies.soft_hyphen || 0}`,
+        `  replaced    ${norm.replaced_count || 0} char(s) · homoglyph ${normFamilies.homoglyph || 0} · narrow space ${normFamilies.narrow_space || 0} · exotic space ${normFamilies.exotic_space || 0}`,
+        `  offsets     ${norm.offsets_total || 0} change(s) recorded${norm.offsets_truncated ? " (first 200 in JSON offsets)" : ""} · length ${norm.original_length || 0} -> ${norm.normalized_length || 0}`,
+        `  ${norm.note || ""}`,
+      );
+    }
     if (provenance.available) {
       const classes = provenance.classes || {};
       lines.push("", "INVISIBLE CHARACTER INVENTORY (exact count, never scored)", "-".repeat(78));
@@ -3699,8 +3878,16 @@
     push("meta", "submission_id", r.submission_id);
     push("meta", "timestamp", r.timestamp);
     push("meta", "sha256", r.sha256);
+    push("meta", "sha256_normalized", r.sha256_normalized || "");
     push("meta", "engine", r.engine);
     push("meta", "mode", r.mode);
+    const csvNorm = r.normalization || {};
+    const csvNormFamilies = csvNorm.families || {};
+    push("normalization", "changed", Boolean(csvNorm.changed));
+    push("normalization", "removed_count", csvNorm.removed_count || 0);
+    push("normalization", "replaced_count", csvNorm.replaced_count || 0);
+    ["zero_width", "bidi_control", "soft_hyphen", "homoglyph", "narrow_space", "exotic_space"]
+      .forEach((family) => push("normalization", `family.${family}`, csvNormFamilies[family] || 0));
     push("verdict", "label", r.verdict.label);
     push("verdict", "ai_probability", r.verdict.ai_probability);
     if (r.verdict.report_percent !== undefined) {
@@ -4010,7 +4197,7 @@
     syllables, lexicalProfile, surfaceTells, essayFeatures, codeFeatures,
     humanSignals, artifactFlags, punctuationMetrics, semanticDrift, codeSignals,
     stripLineMarkers, formulaicSignals, applyFormulaicOverride, invisibleScan,
-    offlineAnalyze, detectMode, splitSentences, segmentUnits, segmentRule,
+    normalizeForScoring, offlineAnalyze, detectMode, splitSentences, segmentUnits, segmentRule,
     buildOfflineSegments, shortTextMessage,
   };
 })();

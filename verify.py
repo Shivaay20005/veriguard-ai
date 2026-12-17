@@ -12,7 +12,9 @@ returns 1, so this is safe to use as a pre-submission gate.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import random
 import re
 import sys
 import time
@@ -25,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from src import config as C  # noqa: E402
 from src.formulaic import _strip_images  # noqa: E402
+from src.normalize import normalize_for_scoring  # noqa: E402
 from src.parser import ParseError, extract_text_from_bytes  # noqa: E402
 from src.predict import Analyzer  # noqa: E402
 from src.provenance import invisible_scan  # noqa: E402
@@ -46,6 +49,8 @@ def warn(name: str, detail: str = "") -> None:
 CONTRACT = {
     "submission_id": str,
     "sha256": str,
+    "sha256_normalized": str,
+    "normalization": dict,
     "timestamp": str,
     "engine": str,
     "mode": str,
@@ -69,7 +74,7 @@ REMOVED_SCOPE = ("projection", "cluster", "kmeans", "svd")
 
 def validate_payload(label: str, res: dict) -> None:
     missing = [k for k, t in CONTRACT.items() if not isinstance(res.get(k), t)]
-    check(f"{label}: response contract", not missing, f"missing/wrong: {missing}" if missing else "18 keys")
+    check(f"{label}: response contract", not missing, f"missing/wrong: {missing}" if missing else f"{len(CONTRACT)} keys")
 
     extra = [k for k in REMOVED_SCOPE if k in res]
     check(f"{label}: removed scope absent", not extra, f"still present: {extra}" if extra else "no projection/cluster")
@@ -661,6 +666,164 @@ def run_model_checks() -> int:
         and bullet_count == 4,
         f"total={bullet_summary['total']} prose={bullet_summary['prose']} bullets={bullet_count}",
     )
+
+    # ---- Phase 2: pre-scoring normalizer and attack artifact
+    unit_clean = "The river runs through the town and the fields drink slowly every spring."
+    unit_attacked = (
+        "Th\u0435 ri\u200bver\u00a0runs \u202ethrough\u202c the to\u00adwn and the "
+        "fields drink sl\u043ewly every spring."
+    )
+    unit_out, unit_rec = normalize_for_scoring(unit_attacked)
+    check(
+        "phase2: normalizer restores mixed attack exactly",
+        unit_out == unit_clean
+        and unit_rec["families"]["homoglyph"] == 2
+        and unit_rec["families"]["zero_width"] == 1
+        and unit_rec["families"]["narrow_space"] == 1
+        and unit_rec["families"]["bidi_control"] == 2
+        and unit_rec["families"]["soft_hyphen"] == 1
+        and unit_rec["removed_count"] == 4
+        and unit_rec["replaced_count"] == 3
+        and unit_rec["offsets_total"] == 7
+        and [row["index"] for row in unit_rec["offsets"]] == sorted(row["index"] for row in unit_rec["offsets"]),
+        f"{unit_rec['removed_count']} removed / {unit_rec['replaced_count']} replaced · "
+        f"{unit_rec['offsets'][:2]}",
+    )
+    russian = "\u0420\u0435\u043a\u0430 \u0442\u0435\u0447\u0435\u0442 \u0447\u0435\u0440\u0435\u0437 \u0433\u043e\u0440\u043e\u0434 \u0438 \u043f\u043e\u043b\u044f."
+    devanagari = "\u0928\u092e\u0938\u094d\u0924\u0947\u200d\u0926\u0941\u0928\u093f\u092f\u093e"
+    arabic = "\u0627\u0644\u0633\u0644\u0627\u0645 \u200f\u0639\u0644\u064a\u0643\u0645"
+    ru_out, ru_rec = normalize_for_scoring(russian)
+    deva_out, deva_rec = normalize_for_scoring(devanagari)
+    ar_out, ar_rec = normalize_for_scoring(arabic)
+    check(
+        "phase2: pure-script words, Indic joiners and RTL bidi are left alone",
+        ru_out == russian and not ru_rec["changed"]
+        and deva_out == devanagari and not deva_rec["changed"]
+        and ar_out == arabic and ar_rec["rtl_present"] is True and not ar_rec["changed"],
+        f"ru={ru_rec['changed']} deva={deva_rec['changed']} ar={ar_rec['rtl_present']}",
+    )
+
+    from tools.measure_adversarial import (  # noqa: PLC0415
+        ATTACK_FUNCS,
+        NORMALIZER_ATTACKS,
+    )
+
+    essay_demo_text, _ = __import__("src.predict", fromlist=["_demo_text"])._demo_text("essay")
+    clean_res = results["essay"]
+    check(
+        "phase2: clean essay needs no normalization",
+        clean_res["normalization"]["changed"] is False
+        and clean_res["normalization"]["offsets"] == []
+        and clean_res["sha256"] == hashlib.sha256(essay_demo_text.encode("utf-8")).hexdigest()
+        and clean_res["sha256_normalized"] == clean_res["sha256"],
+        f"changed={clean_res['normalization']['changed']} sha={clean_res['sha256'][:12]}",
+    )
+    attack_results = {}
+    parity_rows = []
+    for name in ("zero_width", "homoglyph", "whitespace", "combined"):
+        atk = ATTACK_FUNCS[name](essay_demo_text, random.Random(f"verify:{name}"))
+        res = analyzer.analyze(atk, mode="essay")
+        attack_results[name] = (atk, res)
+        parity_rows.append(
+            {
+                "name": name,
+                "same_score": res["verdict"]["ai_percent"] == clean_res["verdict"]["ai_percent"]
+                and res["verdict"]["report_percent"] == clean_res["verdict"]["report_percent"],
+                "sha": res["sha256"] == hashlib.sha256(atk.encode("utf-8")).hexdigest()
+                and res["sha256"] != clean_res["sha256"],
+                "changed": res["normalization"]["changed"] is True,
+            }
+        )
+    check(
+        "phase2: four attacks score identically after normalization",
+        all(row["same_score"] for row in parity_rows),
+        ", ".join(f"{row['name']}={row['same_score']}" for row in parity_rows),
+    )
+    check(
+        "phase2: sha256 stays the original submission's hash",
+        all(row["sha"] for row in parity_rows) and all(row["changed"] for row in parity_rows),
+        f"{sum(row['sha'] for row in parity_rows)}/4 original hashes · "
+        f"{sum(row['changed'] for row in parity_rows)}/4 normalized",
+    )
+    fam_checks = {
+        "zero_width": attack_results["zero_width"][1]["normalization"]["families"]["zero_width"] > 0
+        and attack_results["zero_width"][1]["provenance"]["total"] > 0,
+        "homoglyph": attack_results["homoglyph"][1]["normalization"]["families"]["homoglyph"] > 0,
+        "whitespace": (
+            attack_results["whitespace"][1]["normalization"]["families"]["narrow_space"]
+            + attack_results["whitespace"][1]["normalization"]["families"]["exotic_space"]
+        ) > 0,
+        "combined": all(
+            attack_results["combined"][1]["normalization"]["families"][key] > 0
+            for key in ("zero_width", "homoglyph", "bidi_control", "soft_hyphen")
+        ),
+    }
+    check(
+        "phase2: normalization block records each attack family",
+        all(fam_checks.values()),
+        str(fam_checks),
+    )
+    zw_text, zw_res = attack_results["zero_width"]
+    zw_report = Analyzer.report_text(zw_res)
+    zw_csv = Analyzer.report_csv(zw_res)
+    check(
+        "phase2: text and csv reports record normalization",
+        "Normalization : " in zw_report
+        and "PRE-SCORING NORMALIZATION (submission SHA-256 unchanged)" in zw_report
+        and zw_res["sha256"] in zw_report
+        and '"normalization","changed","True"' in zw_csv
+        and '"normalization","family.zero_width"' in zw_csv
+        and '"meta","sha256_normalized"' in zw_csv,
+        f"sha={zw_res['sha256'][:12]} removed={zw_res['normalization']['removed_count']}",
+    )
+    try:
+        analyzer.analyze(" ".join([russian] * 10), mode="essay")
+        check("phase2: pure Cyrillic still refused", False, "no error raised")
+    except ValueError as exc:
+        check(
+            "phase2: pure Cyrillic still refused",
+            "models read English" in str(exc),
+            str(exc)[:90],
+        )
+
+    adv_path = C.ROOT / "models" / "adversarial_measurements.json"
+    check("phase2: adversarial_measurements artifact exists", adv_path.exists(), adv_path.name)
+    if adv_path.exists():
+        adv = json.loads(adv_path.read_text(encoding="utf-8"))
+        target_rows = [row for row in adv["attacks"] if row["normalizer_targets_it"]]
+        style_rows = [row for row in adv["attacks"] if not row["normalizer_targets_it"]]
+        check(
+            "phase2: attack artifact has all eight attacks",
+            len(adv["attacks"]) == 8 and len(target_rows) == 4
+            and 0.5 < adv["clean"]["auc"] < 1.0
+            and adv["split"]["sampled_docs"] == adv["split"]["sampled_human"] + adv["split"]["sampled_ai"]
+            and adv["split"]["sampled_human"] == adv["split"]["sampled_ai"],
+            f"clean AUC {adv['clean']['auc']} · {len(target_rows)} target / {len(style_rows)} style",
+        )
+        check(
+            "phase2: normalizer attacks recover clean AUC exactly",
+            all(
+                row["after_auc"] == adv["clean"]["auc"]
+                and row["normalization"]["restored_exact_pct"] == 100.0
+                for row in target_rows
+            ),
+            ", ".join(
+                f"{row['attack']} {row['before_auc']}->{row['after_auc']} ({row['normalization']['restored_exact_pct']}%)"
+                for row in target_rows
+            ),
+        )
+        check(
+            "phase2: style attacks are reported unchanged, not claimed fixed",
+            all(
+                row["after_auc"] == row["before_auc"]
+                and row["auc_recovered_points"] == 0.0
+                for row in style_rows
+            )
+            and set(adv["verdict"]["style_attacks_unchanged"]) == {
+                row["attack"] for row in style_rows
+            },
+            ", ".join(f"{row['attack']} {row['before_auc']}" for row in style_rows),
+        )
 
     # ---- the markdown-image stripper must stay linear. An unmatched "!["
     # used to rescan to end-of-line from every occurrence: minutes on 200k.

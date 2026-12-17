@@ -15,8 +15,8 @@ Har section ke teen hisse hain:
 Numbers source: models/tell_measurements.json, models/compression_measurements.json,
 models/forensic_measurements.json, models/code_tell_measurements.json,
 models/formulaic_measurements.json, models/evaluation_report.json,
-models/holdout_report.json, models/segment_report.json. Regenerate karne ke commands
-file ke end mein hain.
+models/holdout_report.json, models/segment_report.json,
+models/adversarial_measurements.json. Regenerate karne ke commands file ke end mein hain.
 
 
 --------------------------------------------------------------------------------
@@ -559,9 +559,30 @@ Standard deviation (CV table mein)
   inversion dikhata hai. README §11 mein likha hai.
   Code par verdict ko suggestion ki tarah padhein, proof ki tarah nahi.
 
-6.6 Adversarial editing
+6.6 Adversarial editing aur input hygiene
   Koi bhi detector jaan-boojh kar evade kiya ja sakta hai. Ye file evasion
   ka guide nahi hai; ye batati hai ki score ko final answer na maanein.
+
+  Phase 2 mein ek deterministic pre-scoring normalizer (src/normalize.py)
+  ship hua hai jo scoring se pehle invisible/exotic characters clean karta
+  hai: zero-width spaces, stray bidi controls, soft hyphens, narrow/exotic
+  spaces, aur Latin token ke andar chhipe Cyrillic/Greek/look-alike letters.
+  Har change `normalization` block mein record hota hai (removed_count,
+  replaced_count, families, offsets); submission ka SHA-256 aur provenance
+  inventory original bytes ke hi rehte hain. Pure-script words (asli Russian)
+  ko chhua nahi jaata taaki English gate unhe refuse kare; Devanagari joiners
+  aur RTL bidi preserve hote hain.
+
+  Attack harness (tools/measure_adversarial.py) group-disjoint test split ke
+  400 deterministic docs (200 human / 200 AI) par 8 attacks chalata hai aur
+  har copy ko shipped ensemble se before/after normalize score karta hai.
+  Normalizer ke target attacks (zero_width, homoglyph, whitespace, combined)
+  har doc par clean normalized text ko exactly restore karte hain aur AUC
+  clean baseline par wapas aata hai. Style attacks (case_swap, synonym_swap,
+  misspelling, insert_paragraph) ko normalizer chhoota hi nahi; unka before
+  aur after AUC same rehta hai aur is project ka koi immunity claim nahi hai.
+  Ye model ki limitation hai, hygiene bug nahi. Exact numbers README §10
+  table aur models/adversarial_measurements.json mein hain.
 
 
 --------------------------------------------------------------------------------
@@ -665,6 +686,15 @@ Pre-2022 holdout   : 640 docs, 33.9% flagged @0.80; 310 units >=300 words:
 2026 AI holdout    : 56 docs, recall 100% @0.80 (sab 300-word floor se neeche)
 Report parity      : 20% rule (neeche "inconclusive", UI `*%`); 300-word reliable
                      floor; 30-word hard refusal
+Adversarial sample : 400 held-out essays (200 human / 200 AI), 8 seeded attacks
+                     @0.80; clean AUC 0.9542 [0.9342-0.9716], clean human 0.5% flagged
+Normalizer targets : zero_width 0.8772 -> 0.9542, homoglyph 0.9209 -> 0.9542,
+                     whitespace 0.9552 -> 0.9542, combined 0.7760 -> 0.9542;
+                     100% exact text restoration (400/400) on all four attacks
+Style attacks      : case_swap 0.9498, synonym_swap 0.9523, misspelling 0.9583,
+                     insert_paragraph 0.9647 — before = after, no immunity claim
+Normalization      : SHA-256 + provenance stay on original submission; pure-script
+                     Russian still refused; Indic joiners and RTL bidi preserved
 
 
 --------------------------------------------------------------------------------
@@ -679,10 +709,11 @@ python -m tools.measure_code_tells     # imports, guards, scaffolding, residue
 python -m tools.measure_formulaic      # formulaic gate rates + FPR/recall cost
 python -m tools.measure_holdout        # 640 pre-2022 human docs + 56 modern-AI holdout
 python -m tools.measure_segment_report # Phase 1 report parity acceptance tests
+python -m tools.measure_adversarial    # Phase 2 before/after normalization attack eval
 python -m tools.audit_docs             # docs ke numbers artifacts se match karte hain?
 python -m tools.audit_docs --api http://127.0.0.1:8000
 python -m tools.ablate_dense            # dense-block ablation
-python verify.py                       # 209 offline checks
+python verify.py                       # 221 offline checks
 python verify.py --api http://127.0.0.1:8000   # --api adds the live API checks
 
 Artifacts:
@@ -695,6 +726,8 @@ Artifacts:
   models/evaluation_report.json
   models/holdout_report.json
   models/segment_report.json
+  models/adversarial_measurements.json
+  models/humanizer_measurements.json
 
 
 --------------------------------------------------------------------------------

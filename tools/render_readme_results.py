@@ -26,6 +26,7 @@ FORMULAIC = Path("models/formulaic_measurements.json")
 HOLDOUT = Path("models/holdout_report.json")
 SEGMENT = Path("models/segment_report.json")
 HUMANIZER = Path("models/humanizer_measurements.json")
+ADVERSARIAL = Path("models/adversarial_measurements.json")
 BEGIN = "<!-- RESULTS-BEGIN -->"
 END = "<!-- RESULTS-END -->"
 
@@ -749,6 +750,81 @@ def main() -> None:
             "the domain differs from the training corpus. Per-humanizer counts are small "
             "(one arm has n=1), so the CIs are wide; the table is a baseline for the next phase, "
             "not a product claim."
+        )
+        add("")
+
+    if ADVERSARIAL.exists():
+        adv = json.loads(ADVERSARIAL.read_text(encoding="utf-8"))
+        split = adv["split"]
+        clean = adv["clean"]
+        clean_ci = clean.get("auc_ci95") or [0.0, 0.0]
+
+        def auc_cell(value: float, ci: list[float]) -> str:
+            return f"{value:.4f} [{ci[0]:.3f}–{ci[1]:.3f}]"
+
+        def flag_cell(flags: dict) -> str:
+            human = flags.get("human_flag_rate")
+            ai = flags.get("ai_flag_rate")
+            return (
+                f"{human * 100:.1f}% / {ai * 100:.1f}%"
+                if human is not None and ai is not None
+                else "—"
+            )
+
+        add("### Adversarial input hygiene — Phase 2 attack evaluation")
+        add("")
+        add(
+            "`python -m tools.measure_adversarial` draws a deterministic stratified sample "
+            f"from the group-disjoint essay test split ({split['sampled_docs']} documents: "
+            f"{split['sampled_human']} human / {split['sampled_ai']} AI), applies eight "
+            "seed-fixed RAID-style attacks, and scores each copy through the shipped ensemble "
+            "twice: **before** normalization (the raw attacked text, which is what the "
+            "pre-Phase-2 pipeline read) and **after** `src.normalize.normalize_for_scoring`. "
+            f"Clean AUC on the same sample is **{clean['auc']:.4f}** "
+            f"[{clean_ci[0]:.3f}–{clean_ci[1]:.3f}], with 95% percentile bootstrap CIs "
+            "(1,000 resamples, seed 42); flag rates use the shipped 0.80 threshold."
+        )
+        add("")
+        add(
+            "| Attack | Before AUC (95% CI) | After AUC (95% CI) | Change | Exact text restored | "
+            "Human / AI flagged ≥ 0.80 before → after |"
+        )
+        add("|---|---|---|---:|---:|---|")
+        for row in adv["attacks"]:
+            norm = row["normalization"]
+            before_flag = row["before_flags"]
+            after_flag = row["after_flags"]
+            flag_text = (
+                f"{flag_cell(before_flag)} → {flag_cell(after_flag)}"
+            )
+            add(
+                f"| `{row['attack']}` | {auc_cell(row['before_auc'], row['before_auc_ci95'])} | "
+                f"{auc_cell(row['after_auc'], row['after_auc_ci95'])} | "
+                f"{row['auc_recovered_points']:+.2f} pts | "
+                f"{norm['restored_exact_pct']:.1f}% | {flag_text} |"
+            )
+        add("")
+        targets = [row for row in adv["attacks"] if row["normalizer_targets_it"]]
+        style = [row for row in adv["attacks"] if not row["normalizer_targets_it"]]
+        target_names = ", ".join(f"`{row['attack']}`" for row in targets)
+        style_names = ", ".join(f"`{row['attack']}`" for row in style)
+        add(
+            f"**What normalization fixes, and what it does not.** For the four attacks the "
+            f"normalizer targets ({target_names}) the attacked text is restored exactly to the "
+            "clean normalized text on every sampled document and AUC returns to the clean "
+            f"**{clean['auc']:.4f}**. Before normalization the old pipeline read the raw "
+            "attacked bytes: zero-width spacing, look-alike letters and the combined mix "
+            "visibly damage ranking and flag rates (table above), while exotic spaces leave "
+            "the ranking close to clean on this sample (0.9552 vs 0.9542 AUC, +0.10 points, "
+            "overlapping CIs) — the normalizer still restores the text exactly. The SHA-256 "
+            "in the response stays the hash of the original submission and the provenance "
+            "inventory still describes the submitted bytes. The other four attacks "
+            f"({style_names}) change wording, spelling, case or length, not invisible "
+            "characters, so the normalizer cannot undo them: their before and after AUC are "
+            "identical and exact restoration is 0–5% (the 64 sampled documents whose clean "
+            "corpus text already contained invisible characters normalize the same way in "
+            "every row). This project makes no claim to fix style attacks — that is a model "
+            "limitation, not a hygiene bug."
         )
         add("")
 

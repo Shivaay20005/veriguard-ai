@@ -39,7 +39,8 @@ rather than from memory.
 | **Raw vs adjusted score** | Payload, UI and `.txt`/`.csv` report always carry `model_probability`, `pre_override_probability` and `ai_probability` | Nothing is hidden: the reader can see exactly how many points relief removed or the formulaic floor added, and why | — | `src/predict.py`, `frontend/app.js` |
 | **Report parity + segment attribution** | Two deliberately different numbers: whole-document model probability (`ai_percent`) and flagged prose sentences (`report_percent`); prose sentences are flagged at 0.80, non-prose units stay out of the denominator, and report % is numeric only at or above the 20% document rule (otherwise band `inconclusive`, UI `*%`) | Shipped Option A: smoothed single-sentence dense-head logits over ±3 prose sentences, logit-shifted so the mean prose logit equals the document logit; six acceptance tests all pass in `models/segment_report.json`; document path unchanged | A human ≥300-word holdout unit is a recorded false positive (93.95% document score, 100% report %); non-prose units carry the document probability but never count toward prose % | `src/segment_model.py`, `src/predict.py`, `frontend/app.js` |
 | **Grouped evidence panel** | Artifacts → style → human-side → character/discourse rhythm → formatting → code, each row with count, quote and source section | A tell is checkable in one look instead of a flat list sorted by frequency | — | `frontend/app.js` |
-| **Contract checks for all of it** | `verify.py` asserts relief can only lower, the floor can only raise, neither can cross its own direction, only known tell kinds ship, the short-text guard refuses prose but passes a code snippet, the report-parity contract holds, and the README still quotes the shipped numbers | **209** offline checks pass (the live `--api` run adds the HTTP contract checks) | — | `verify.py` |
+| **Pre-scoring normalization + adversarial evaluation (Phase 2)** | `src/normalize.py` strips and records zero-width characters, stray bidi controls, soft hyphens, exotic spaces and look-alike Cyrillic/Greek letters inside Latin tokens before scoring; SHA-256 and provenance still describe the original bytes; pure-script and RTL/Indic text are left alone | On a 400-document held-out sample (200 human / 200 AI, seed 42) across eight seeded attacks: clean AUC **0.9542**; zero-width **0.8772 → 0.9542**, homoglyph **0.9209 → 0.9542**, combined **0.7760 → 0.9542**, whitespace 0.9552 → 0.9542, all with **100 % exact text restoration**; style attacks (case, synonyms, misspelling, appended paragraph) reported unchanged with no claim of immunity | `models/adversarial_measurements.json`, `src/normalize.py`, `tools/measure_adversarial.py`, `frontend/app.js` |
+| **Contract checks for all of it** | `verify.py` asserts relief can only lower, the floor can only raise, neither can cross its own direction, only known tell kinds ship, the short-text guard refuses prose but passes a code snippet, the report-parity contract holds, pre-scoring normalization restores the four targeted attacks while keeping the original SHA-256 and provenance, and the README still quotes the shipped numbers | **221** offline checks pass (the live `--api` run adds the HTTP contract checks) | — | `verify.py` |
 
 ### Worked example — the same document, two honest numbers
 
@@ -397,6 +398,9 @@ VeriGuard-AI/
 submission
    │
    ├─ parser  (txt / md / pdf / docx / source code)
+   ├─ pre-scoring normalizer  (strip + record zero-width, stray bidi, soft
+   │    hyphen, exotic spaces, look-alike letters in Latin tokens; SHA-256
+   │    and provenance still describe the original submission)
    ├─ router  (auto: essay or code — extension, syntax patterns, typography)
    │
    ├─ featurizer
@@ -839,6 +843,23 @@ Documents moved: 0 human, 27 AI (mean lift +0.000 pts on human documents, +0.358
 
 **What the baseline says.** Raw AI is flagged at 0.80 on **64.17%** (77/120) and humanized text on **33.00%** (99/300) — a drop of **31.17 points** at the same threshold. That gap is what a paraphrase-aware head would have to close; no such head is trained here and this artifact makes no detection claim about humanizers. Read the limits plainly: the benchmark humans are flagged at **15.83%** (19/120), far above the grouped-split false-accusation rate, because these are short, diverse web samples (only 54 of 120 reach the 300-word reliability floor) and the domain differs from the training corpus. Per-humanizer counts are small (one arm has n=1), so the CIs are wide; the table is a baseline for the next phase, not a product claim.
 
+### Adversarial input hygiene — Phase 2 attack evaluation
+
+`python -m tools.measure_adversarial` draws a deterministic stratified sample from the group-disjoint essay test split (400 documents: 200 human / 200 AI), applies eight seed-fixed RAID-style attacks, and scores each copy through the shipped ensemble twice: **before** normalization (the raw attacked text, which is what the pre-Phase-2 pipeline read) and **after** `src.normalize.normalize_for_scoring`. Clean AUC on the same sample is **0.9542** [0.934–0.972], with 95% percentile bootstrap CIs (1,000 resamples, seed 42); flag rates use the shipped 0.80 threshold.
+
+| Attack | Before AUC (95% CI) | After AUC (95% CI) | Change | Exact text restored | Human / AI flagged ≥ 0.80 before → after |
+|---|---|---|---:|---:|---|
+| `zero_width` | 0.8772 [0.839–0.908] | 0.9542 [0.934–0.972] | +7.70 pts | 100.0% | 4.5% / 52.5% → 0.5% / 60.0% |
+| `homoglyph` | 0.9209 [0.892–0.946] | 0.9542 [0.934–0.972] | +3.33 pts | 100.0% | 0.0% / 0.0% → 0.5% / 60.0% |
+| `whitespace` | 0.9552 [0.936–0.972] | 0.9542 [0.934–0.972] | -0.10 pts | 100.0% | 0.5% / 60.0% → 0.5% / 60.0% |
+| `combined` | 0.7760 [0.726–0.822] | 0.9542 [0.934–0.972] | +17.82 pts | 100.0% | 0.0% / 3.0% → 0.5% / 60.0% |
+| `case_swap` | 0.9498 [0.930–0.968] | 0.9498 [0.930–0.968] | +0.00 pts | 0.0% | 0.5% / 56.5% → 0.5% / 56.5% |
+| `synonym_swap` | 0.9523 [0.932–0.970] | 0.9523 [0.932–0.970] | +0.00 pts | 5.0% | 0.5% / 65.0% → 0.5% / 65.0% |
+| `misspelling` | 0.9583 [0.941–0.974] | 0.9583 [0.941–0.974] | +0.00 pts | 0.0% | 0.5% / 56.5% → 0.5% / 56.5% |
+| `insert_paragraph` | 0.9647 [0.949–0.978] | 0.9647 [0.949–0.978] | +0.00 pts | 0.0% | 0.5% / 54.5% → 0.5% / 54.5% |
+
+**What normalization fixes, and what it does not.** For the four attacks the normalizer targets (`zero_width`, `homoglyph`, `whitespace`, `combined`) the attacked text is restored exactly to the clean normalized text on every sampled document and AUC returns to the clean **0.9542**. Before normalization the old pipeline read the raw attacked bytes: zero-width spacing, look-alike letters and the combined mix visibly damage ranking and flag rates (table above), while exotic spaces leave the ranking close to clean on this sample (0.9552 vs 0.9542 AUC, +0.10 points, overlapping CIs) — the normalizer still restores the text exactly. The SHA-256 in the response stays the hash of the original submission and the provenance inventory still describes the submitted bytes. The other four attacks (`case_swap`, `synonym_swap`, `misspelling`, `insert_paragraph`) change wording, spelling, case or length, not invisible characters, so the normalizer cannot undo them: their before and after AUC are identical and exact restoration is 0–5% (the 64 sampled documents whose clean corpus text already contained invisible characters normalize the same way in every row). This project makes no claim to fix style attacks — that is a model limitation, not a hygiene bug.
+
 Full training run on this machine: **342.6 s**.
 <!-- RESULTS-END -->
 
@@ -847,6 +868,8 @@ Full training run on this machine: **342.6 s**.
 ## 11. Limitations and honest failure modes
 
 * **Invisible characters prove a path, not an author.** A zero-width space inside a word is worth investigating, but the same characters arrive from Word, Google Docs, PDF extraction and ordinary web copy. The scan reports an exact inventory; it never adds points to the score, and `0` does not mean the text is human.
+* **Adversarial attacks have two halves.** Invisible-character, exotic-space and look-alike-letter attacks are neutralised before scoring by the Phase 2 normalizer (`src/normalize.py`), which records every change in `normalization` while `sha256` and `provenance` describe the original upload. Attacks that change wording, spelling, case or length (rephrasing, synonym swaps, misspellings, appended paragraphs) are **not** fixed by normalization: §10 reports their before/after AUC unchanged and makes no claim of immunity.
+* **Normalization is deterministic hygiene, not authorship evidence.** It does not lower a score by itself and does not hide an attack: the report prints what was removed or replaced, the original SHA-256 stays on the response, and the attack table in §10 shows what returns to the clean score and what does not.
 * **Domain shift.** A detector trained on PERSUADE/DAIGT essays and Codeforces code
   will drift on other genres (lab reports, legal text, enterprise Java).
 * **Style is not authorship.** The syllabic and closed-class features separate
@@ -917,7 +940,7 @@ Full training run on this machine: **342.6 s**.
 * `python verify.py` runs the end-to-end check: loads the bundles, analyses the four
   demo submissions, validates the response contract, checks the README drift guard,
   and prints a pass/fail table. Add `--api http://127.0.0.1:8000` to also exercise
-  every HTTP route and the live `/analyze` contract. Current counts: **209** offline;
+  every HTTP route and the live `/analyze` contract. Current counts: **221** offline;
   `--api` adds the live API contract checks.
 * Eleven of those checks read this README back: the shipped relief rate, the rescue and
   demotion counts, the stacked AUC pair, the compression AUC and its length control,
@@ -929,11 +952,17 @@ Full training run on this machine: **342.6 s**.
   `evaluation_report.json`, `dense_ablation.json`, `tell_measurements.json`,
   `compression_measurements.json`, `forensic_measurements.json`,
   `code_tell_measurements.json`, `formulaic_measurements.json`,
-  `holdout_report.json` and `segment_report.json`. Hand-copied metrics drift; these
-  cannot.
+  `holdout_report.json`, `segment_report.json`, `humanizer_measurements.json`
+  and `adversarial_measurements.json`. Hand-copied metrics drift; these cannot.
 * `python -m tools.measure_tells` re-derives every tell AUC and the relief sweep on
   the held-out split. It caches the 2,734 ensemble predictions in the system temp
   directory, so a second run takes ~40 s instead of ~5 min.
+* `python -m tools.measure_humanizer` scores the public 2026-09 humanizer benchmark
+  through the shipped `Analyzer` path (300 humanized / 120 raw AI / 120 human sample)
+  and writes `models/humanizer_measurements.json`; `python -m tools.measure_adversarial`
+  attacks 400 group-disjoint test essays with eight RAID-style transforms and scores
+  each copy before and after `normalize_for_scoring`, writing
+  `models/adversarial_measurements.json`.
 * `python -m tools.measure_holdout` re-runs the honest holdout (640 pre-2022 human
   documents from three sources, 56 modern-AI essays from five generators) with
   percentile bootstrap CIs; `python -m tools.measure_segment_report` re-runs the six
@@ -1316,6 +1345,7 @@ reader can re-run the proof instead of trusting the paragraph.
 | 2026-12-17 | **Group-disjoint split, bootstrap CIs and honest holdout** — `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` fold 0; prompt group / Codeforces problem preserved through normalisation; `modern_llm_2026.csv` excluded from training and measured as a separate holdout (640 pre-2022 human docs from three sources + 56 modern-AI essays from five generators); every headline rate carries a 95 % percentile bootstrap CI (1,000 resamples, seed 42) | A random row split leaked prompt families into test, and the pre-2022 human documents sat inside training, so neither held-out accuracy nor a pre-LLM false-accusation rate was honest | Essay 16,000 → **13,266 train / 2,734 test** (1,105 human / 1,629 AI), code 7,224 → **5,779 / 1,445**; essay LogReg **91.70 %**, F1 **0.928**, AUC **0.972** [0.966–0.977]; ensemble AUC **0.9620** [0.9557, 0.9680]; band 0.80 FPR **0.18 %** / recall **61.39 %** / precision **99.80 %**; holdout 640 docs **33.9 %** flagged @0.80, 310 ≥300-word units **23.5 %** false-accusation rate, 77 reliable docs **7.8 %**, 56 modern-AI essays recall **100 %**; `models/evaluation_report.json`, `models/holdout_report.json`; all measurement tools re-run on the grouped split |
 | 2026-12-17 | **Phase 1 Option A report parity** — prose-only segment units, sentence flag at 0.80, 20 % document rule (`*%` / `inconclusive` below it), 300-word essay / 12-line code reliability floor, 30-word hard refusal; smoothed ±3-sentence dense-head logits shifted so the mean prose logit equals the document logit; mirrored in the offline browser heuristic, UI and `.txt` / `.csv` reports | The report shape now matches the Turnitin-style reference without training a separate segment model, and non-prose units can no longer inflate the prose denominator | `models/segment_report.json` all six acceptance tests pass (417-word AI essay band `ai` 100 %; human holdout unit recorded false positive 93.95 % doc / 100 % report; numbered fixture **29.93 % → 80.00 %**, identical under pre-Phase-1 `predict.py`; 121 words → `reliable: false`; 25 words refused; bullets 10 units → 6 prose / 4 non-prose); `verify.py` **209 / 209** offline; `tools/check_frontend_offline.py` **15 / 15**; `tools/audit_docs.py` **73 assertions, 0 failed** |
 | 2026-12-17 | **Phase 4a humanizer baseline** — `tools/measure_humanizer.py` mirrors `research/humanizer-bench.js` on the 2026-09 benchmark (2,572 rows, 1,595 usable; deterministic even sample 300 humanized / 120 raw AI / 120 human), scoring every document through the shipped `Analyzer.analyze(mode="auto")` path with 95 % bootstrap CIs | The paraphrase gap had to be measured before any paraphrase-aware head is proposed; this is the baseline that phase would have to improve | Raw AI flagged at 0.80 **64.17 %** [55.0–72.5] (77/120); humanized **33.00 %** [28.0–38.3] (99/300) — a **31.17-point** drop; benchmark human false-flag rate **15.83 %** [10.0–22.5] (19/120; only 54/120 reliable, so the limitation is stated plainly); per-humanizer table in §10; `models/humanizer_measurements.json` |
+| 2026-12-17 | **Phase 2 adversarial input hygiene + attack evaluation** — `src/normalize.py` strips and records zero-width characters, stray bidi controls, soft hyphens, narrow/exotic spaces and Cyrillic/Greek/Latin look-alike letters in Latin tokens before scoring; scoring, gates, segments and reliability read normalized text while SHA-256, provenance, forensics and telemetry read the original submission; mirrored in the offline browser heuristic and `.txt` / `.csv` reports; `tools/measure_adversarial.py` measures 8 seeded attacks on 400 held-out essays (200 human / 200 AI) before and after normalization | Invisible-character and homoglyph attacks were changing the score without changing what a reader sees; hygiene belongs before the featurizer, but it had to be measured without hiding style attacks that normalization cannot touch | Clean AUC **0.9542** [0.9342–0.9716]; target attacks: zero_width **0.8772 → 0.9542** (+7.70 pts), homoglyph **0.9209 → 0.9542** (+3.33), whitespace 0.9552 → 0.9542 (−0.10, overlapping CIs), combined **0.7760 → 0.9542** (+17.82), all **400/400 exact text restored**; style attacks reported unchanged (case_swap 0.9498, synonym_swap 0.9523, misspelling 0.9583, insert_paragraph 0.9647) with no claim to fix them; `models/adversarial_measurements.json`; `verify.py` **221 / 221** offline; `tools/check_frontend_offline.py` **21 / 21**; `tools/audit_docs.py` **93 assertions, 0 failed** |
 
 **How to keep this file honest.** After a code change that alters behaviour, run:
 
@@ -1329,8 +1359,9 @@ python -m tools.measure_formulaic          # formulaic gate rates and operating-
 python -m tools.measure_holdout            # pre-2022 human + 2026 AI holdout with CIs
 python -m tools.measure_segment_report     # Phase 1 report-parity acceptance tests
 python -m tools.measure_humanizer          # Phase 4a humanizer benchmark baseline
+python -m tools.measure_adversarial        # Phase 2 attack evaluation, before/after normalization
 python tools/check_frontend_offline.py     # browser offline heuristic ↔ Python parity (needs Node)
-python verify.py                           # 209 offline contract + README checks
+python verify.py                           # 221 offline contract + README checks
 python verify.py --api http://127.0.0.1:8000   # --api adds the live API checks
 ```
 

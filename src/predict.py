@@ -47,6 +47,7 @@ from src.essay_features import (
     split_sentences,
 )
 from src.forensics import forensic_signals, forensic_tells
+from src.normalize import normalize_for_scoring
 from src.provenance import invisible_scan
 from src.formulaic import (
     apply_override,
@@ -382,7 +383,13 @@ class Analyzer:
     # ------------------------------------------------------------------- analyse
     def analyze(self, text: str, mode: str = "auto", filename: str | None = None) -> dict:
         started = time.perf_counter()
-        text = text or ""
+        raw_text = text or ""
+        # Phase 2 pre-scoring normalizer: strip/record invisible characters,
+        # stray bidi controls, look-alike letters in Latin words and exotic
+        # spaces. Everything that scores or gates reads `text` (normalized);
+        # sha256, provenance, forensics, tells and compression keep describing
+        # the original submission.
+        text, normalization = normalize_for_scoring(raw_text)
         routing = resolve_mode(text, mode, filename)
         prefix = routing["mode"]
 
@@ -518,9 +525,11 @@ class Analyzer:
 
         # ---- evidence beyond the model input (never scored)
         if prefix == "essay":
-            forensics = forensic_signals(text)
+            # Display evidence describes the submitted bytes: an attack that
+            # the normalizer removed is still visible in provenance/forensics.
+            forensics = forensic_signals(raw_text)
             code_readings = {}
-            tell_rows = surface_tells(text) + forensic_tells(text, forensics)
+            tell_rows = surface_tells(raw_text) + forensic_tells(raw_text, forensics)
         else:
             forensics = {}
             code_readings = code_signals(text)
@@ -559,12 +568,14 @@ class Analyzer:
             for row in feature_rows[:4]
         ]
 
-        sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        sha = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()
         elapsed_ms = int((time.perf_counter() - started) * 1000)
 
         result = {
             "submission_id": uuid.uuid4().hex[:12],
             "sha256": sha,
+            "sha256_normalized": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "normalization": normalization,
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "engine": "python-ensemble",
             "mode": prefix,
@@ -607,8 +618,8 @@ class Analyzer:
             "forensics": forensics,
             "code_signals": code_readings,
             "formulaic": formulaic,
-            "provenance": invisible_scan(text),
-            "compression": compression_metrics(text),
+            "provenance": invisible_scan(raw_text),
+            "compression": compression_metrics(raw_text),
             "top_drivers": top_drivers,
             "segments": segments,
             "segment_summary": {
@@ -628,9 +639,10 @@ class Analyzer:
             },
             "telemetry": {
                 "elapsed_ms": elapsed_ms,
-                "chars": len(text),
-                "words": len(text.split()),
-                "lines": text.count("\n") + 1,
+                "chars": len(raw_text),
+                "words": len(raw_text.split()),
+                "lines": raw_text.count("\n") + 1,
+                "normalized_chars": len(text),
                 "sentences": len(split_sentences(text)) if prefix == "essay" else text.count("\n") + 1,
                 "models_evaluated": len(model_rows),
                 "models_failed": failed_models,
@@ -680,6 +692,23 @@ class Analyzer:
                     f"PDF pages     : {notes.get('pages_total')} total · "
                     f"{len(notes['pages_failed'])} failed extraction"
                 )
+        norm = result.get("normalization") or {}
+        norm_families = norm.get("families") or {}
+        if norm.get("changed"):
+            present = ", ".join(
+                f"{key} {int(norm_families.get(key, 0))}"
+                for key in (
+                    "zero_width", "bidi_control", "soft_hyphen",
+                    "homoglyph", "narrow_space", "exotic_space",
+                )
+                if norm_families.get(key)
+            )
+            norm_line = (
+                f"Normalization : {norm.get('removed_count', 0)} removed · "
+                f"{norm.get('replaced_count', 0)} replaced ({present}) · scoring used the normalized text"
+            )
+        else:
+            norm_line = "Normalization : no changes (scoring text = submission)"
         lines = [
             "=" * 78,
             "VERIGUARD AI — ACADEMIC INTEGRITY FORENSIC REPORT",
@@ -687,6 +716,7 @@ class Analyzer:
             f"Submission ID : {result['submission_id']}",
             f"Timestamp     : {result['timestamp']}",
             f"SHA-256       : {result['sha256']}",
+            norm_line,
             f"Mode          : {result['mode'].upper()} (auto-route confidence {result['routing']['confidence']:.2f})",
             *file_lines,
             "",
@@ -834,6 +864,24 @@ class Analyzer:
                 "  Readings only: the held-out code split shows no single reading above noise (README §10).",
             ]
         provenance = result.get("provenance") or {}
+        if norm.get("changed"):
+            lines += [
+                "",
+                "PRE-SCORING NORMALIZATION (submission SHA-256 unchanged)",
+                "-" * 78,
+                f"  removed     {norm.get('removed_count', 0)} char(s)"
+                f" · zero-width {norm_families.get('zero_width', 0)}"
+                f" · bidi {norm_families.get('bidi_control', 0)}"
+                f" · soft hyphen {norm_families.get('soft_hyphen', 0)}",
+                f"  replaced    {norm.get('replaced_count', 0)} char(s)"
+                f" · homoglyph {norm_families.get('homoglyph', 0)}"
+                f" · narrow space {norm_families.get('narrow_space', 0)}"
+                f" · exotic space {norm_families.get('exotic_space', 0)}",
+                f"  offsets     {norm.get('offsets_total', 0)} change(s) recorded"
+                + (" (first 200 in JSON offsets)" if norm.get("offsets_truncated") else "")
+                + f" · length {norm.get('original_length', 0)} -> {norm.get('normalized_length', 0)}",
+                "  " + str(norm.get("note", "")),
+            ]
         if provenance.get("available"):
             classes = provenance["classes"]
             lines += [
@@ -908,7 +956,16 @@ class Analyzer:
         writer.writerow(["meta", "submission_id", result["submission_id"]])
         writer.writerow(["meta", "timestamp", result["timestamp"]])
         writer.writerow(["meta", "sha256", result["sha256"]])
+        writer.writerow(["meta", "sha256_normalized", result.get("sha256_normalized", "")])
         writer.writerow(["meta", "mode", result["mode"]])
+        norm = result.get("normalization") or {}
+        normalizer_families = norm.get("families") or {}
+        writer.writerow(["normalization", "changed", bool(norm.get("changed"))])
+        writer.writerow(["normalization", "removed_count", norm.get("removed_count", 0)])
+        writer.writerow(["normalization", "replaced_count", norm.get("replaced_count", 0)])
+        for family in ("zero_width", "bidi_control", "soft_hyphen",
+                       "homoglyph", "narrow_space", "exotic_space"):
+            writer.writerow(["normalization", f"family.{family}", normalizer_families.get(family, 0)])
         writer.writerow(["verdict", "label", result["verdict"]["label"]])
         writer.writerow(["verdict", "ai_probability", f"{result['verdict']['ai_probability']:.4f}"])
         writer.writerow(["verdict", "model_probability",

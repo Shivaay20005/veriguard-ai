@@ -29,6 +29,7 @@ code = json.loads((ROOT / "models" / "code_tell_measurements.json").read_text(en
 comp = json.loads((ROOT / "models" / "compression_measurements.json").read_text(encoding="utf-8"))
 formulaic = json.loads((ROOT / "models" / "formulaic_measurements.json").read_text(encoding="utf-8"))
 humanizer = json.loads((ROOT / "models" / "humanizer_measurements.json").read_text(encoding="utf-8"))
+adversarial = json.loads((ROOT / "models" / "adversarial_measurements.json").read_text(encoding="utf-8"))
 
 fx_rows = {row["signal"]: row for row in fx["signals"]}
 code_rows = {row["signal"]: row for row in code["signals"]}
@@ -165,13 +166,38 @@ def main() -> int:
     check("README states humanizer baseline limitation",
           "Phase 4a baseline" in README and "no such head is trained" in README)
 
+    # --- Adversarial input hygiene (Phase 2) ------------------------------------
+    check("README names adversarial tool", "tools.measure_adversarial" in README)
+    check("README adversarial clean AUC", f"{adversarial['clean']['auc']:.4f}" in README)
+    adv_targets = [row for row in adversarial["attacks"] if row["normalizer_targets_it"]]
+    adv_style = [row for row in adversarial["attacks"] if not row["normalizer_targets_it"]]
+    for row in adv_targets:
+        check(f"README adversarial {row['attack']} before/after AUC",
+              f"{row['before_auc']:.4f}" in README and f"{row['after_auc']:.4f}" in README,
+              f"{row['before_auc']} -> {row['after_auc']}")
+        check(f"README adversarial {row['attack']} restored 100%",
+              row["normalization"]["restored_exact_pct"] == 100.0
+              and "restored exactly" in README)
+    check("README style attacks reported unchanged",
+          all(row["attack"] in README for row in adv_style)
+          and "makes no claim to fix" in README)
+    check("guide documents Phase 2 normalizer and attack table",
+          "src/normalize.py" in GUIDE
+          and "tools/measure_adversarial.py" in GUIDE
+          and "models/adversarial_measurements.json" in GUIDE
+          and all(f"{row['attack']} {row['before_auc']:.4f} -> {row['after_auc']:.4f}" in GUIDE
+                  for row in adv_targets)
+          and all(f"{row['attack']} {row['before_auc']:.4f}" in GUIDE for row in adv_style)
+          and f"{adversarial['clean']['auc']:.4f}" in GUIDE
+          and "no immunity claim" in GUIDE)
+
     # --- Publication hygiene -----------------------------------------------------
     LIVE = README.replace(HISTORY, "")
     for stale in ("132 checks", "169 checks", "105 checks", "135 checks",
                   "40 marks", "0.780", "0.9605", "0.7346", "0.8905", "0.8964"):
         check(f"no stale token in live docs: {stale}", stale not in LIVE and stale not in GUIDE)
-    check("README counts 209 offline", "**209** offline checks" in README)
-    check("guide counts 209 offline", "209 offline checks" in GUIDE and "--api adds the live API checks" in GUIDE)
+    check("README counts 221 offline", "**221** offline checks" in README)
+    check("guide counts 221 offline", "221 offline checks" in GUIDE and "--api adds the live API checks" in GUIDE)
     check("guide has 3.7", "3.7 Advanced signals" in GUIDE)
     check("guide names every new family",
           all(word in GUIDE for word in ("Punctuation skeleton", "Transport characters",

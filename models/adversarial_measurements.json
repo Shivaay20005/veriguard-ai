@@ -1,0 +1,488 @@
+{
+  "generated_at": "2026-12-17T10:28:02+00:00",
+  "phase": "2",
+  "method": "Deterministic stratified sample from the group-disjoint essay test split (200 per class where available), attacked with seeded RAID-style transforms, scored by the shipped weighted ensemble before normalization (raw attacked text) and after `normalize_for_scoring` (text that enters the feature pipeline and gate). AUC uses label 1 = AI; 95% percentile bootstrap CIs use 1000 resamples, seed 42. Flag rates use the shipped 0.80 threshold. Relief and the formulaic floor are not part of the AUC. Style attacks that the normalizer does not touch share one scoring pass.",
+  "seed": 42,
+  "flag_at": 0.8,
+  "split": {
+    "source": "data/processed/essays.csv",
+    "test_docs": 2734,
+    "eligible_min_words": 30,
+    "eligible_docs": 2734,
+    "sampled_docs": 400,
+    "sampled_human": 200,
+    "sampled_ai": 200,
+    "clean_docs_already_normalized": 64,
+    "sample_sha256": "7354476bf32cbcc331e37aedd90196dc915f55c89d814de44fb89bd253449195"
+  },
+  "clean": {
+    "auc": 0.9542,
+    "auc_ci95": [
+      0.9342,
+      0.9716
+    ],
+    "flags": {
+      "human_flagged": 1,
+      "human_n": 200,
+      "human_flag_rate": 0.005,
+      "ai_flagged": 120,
+      "ai_n": 200,
+      "ai_flag_rate": 0.6
+    },
+    "mean_score": 0.4637
+  },
+  "attacks": [
+    {
+      "attack": "zero_width",
+      "normalizer_targets_it": true,
+      "before_auc": 0.8772,
+      "before_auc_ci95": [
+        0.8387,
+        0.9084
+      ],
+      "after_auc": 0.9542,
+      "after_auc_ci95": [
+        0.9342,
+        0.9716
+      ],
+      "delta_before_points": -7.7,
+      "delta_after_points": 0.0,
+      "auc_recovered_points": 7.7,
+      "before_flags": {
+        "human_flagged": 9,
+        "human_n": 200,
+        "human_flag_rate": 0.045,
+        "ai_flagged": 105,
+        "ai_n": 200,
+        "ai_flag_rate": 0.525
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 120,
+        "ai_n": 200,
+        "ai_flag_rate": 0.6
+      },
+      "normalization": {
+        "docs_changed": 400,
+        "docs_changed_pct": 100.0,
+        "families": {
+          "zero_width": 61300,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 0,
+          "narrow_space": 193,
+          "exotic_space": 0
+        },
+        "removed_total": 61300,
+        "replaced_total": 193,
+        "mean_removed_per_doc": 153.25,
+        "mean_replaced_per_doc": 0.48,
+        "restored_exact_docs": 400,
+        "restored_exact_pct": 100.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "homoglyph",
+      "normalizer_targets_it": true,
+      "before_auc": 0.9209,
+      "before_auc_ci95": [
+        0.8921,
+        0.9463
+      ],
+      "after_auc": 0.9542,
+      "after_auc_ci95": [
+        0.9342,
+        0.9716
+      ],
+      "delta_before_points": -3.33,
+      "delta_after_points": 0.0,
+      "auc_recovered_points": 3.33,
+      "before_flags": {
+        "human_flagged": 0,
+        "human_n": 200,
+        "human_flag_rate": 0.0,
+        "ai_flagged": 0,
+        "ai_n": 200,
+        "ai_flag_rate": 0.0
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 120,
+        "ai_n": 200,
+        "ai_flag_rate": 0.6
+      },
+      "normalization": {
+        "docs_changed": 400,
+        "docs_changed_pct": 100.0,
+        "families": {
+          "zero_width": 4,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 212480,
+          "narrow_space": 193,
+          "exotic_space": 0
+        },
+        "removed_total": 4,
+        "replaced_total": 212673,
+        "mean_removed_per_doc": 0.01,
+        "mean_replaced_per_doc": 531.68,
+        "restored_exact_docs": 400,
+        "restored_exact_pct": 100.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "whitespace",
+      "normalizer_targets_it": true,
+      "before_auc": 0.9552,
+      "before_auc_ci95": [
+        0.9359,
+        0.9722
+      ],
+      "after_auc": 0.9542,
+      "after_auc_ci95": [
+        0.9342,
+        0.9716
+      ],
+      "delta_before_points": 0.1,
+      "delta_after_points": 0.0,
+      "auc_recovered_points": -0.1,
+      "before_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 120,
+        "ai_n": 200,
+        "ai_flag_rate": 0.6
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 120,
+        "ai_n": 200,
+        "ai_flag_rate": 0.6
+      },
+      "normalization": {
+        "docs_changed": 400,
+        "docs_changed_pct": 100.0,
+        "families": {
+          "zero_width": 4,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 0,
+          "narrow_space": 11083,
+          "exotic_space": 10848
+        },
+        "removed_total": 4,
+        "replaced_total": 21931,
+        "mean_removed_per_doc": 0.01,
+        "mean_replaced_per_doc": 54.83,
+        "restored_exact_docs": 400,
+        "restored_exact_pct": 100.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "combined",
+      "normalizer_targets_it": true,
+      "before_auc": 0.776,
+      "before_auc_ci95": [
+        0.726,
+        0.8215
+      ],
+      "after_auc": 0.9542,
+      "after_auc_ci95": [
+        0.9342,
+        0.9716
+      ],
+      "delta_before_points": -17.82,
+      "delta_after_points": 0.0,
+      "auc_recovered_points": 17.82,
+      "before_flags": {
+        "human_flagged": 0,
+        "human_n": 200,
+        "human_flag_rate": 0.0,
+        "ai_flagged": 6,
+        "ai_n": 200,
+        "ai_flag_rate": 0.03
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 120,
+        "ai_n": 200,
+        "ai_flag_rate": 0.6
+      },
+      "normalization": {
+        "docs_changed": 400,
+        "docs_changed_pct": 100.0,
+        "families": {
+          "zero_width": 61162,
+          "bidi_control": 800,
+          "soft_hyphen": 8892,
+          "homoglyph": 196904,
+          "narrow_space": 11035,
+          "exotic_space": 10933
+        },
+        "removed_total": 70854,
+        "replaced_total": 218872,
+        "mean_removed_per_doc": 177.13,
+        "mean_replaced_per_doc": 547.18,
+        "restored_exact_docs": 400,
+        "restored_exact_pct": 100.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "case_swap",
+      "normalizer_targets_it": false,
+      "before_auc": 0.9498,
+      "before_auc_ci95": [
+        0.9296,
+        0.968
+      ],
+      "after_auc": 0.9498,
+      "after_auc_ci95": [
+        0.9296,
+        0.968
+      ],
+      "delta_before_points": -0.44,
+      "delta_after_points": -0.44,
+      "auc_recovered_points": 0.0,
+      "before_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 113,
+        "ai_n": 200,
+        "ai_flag_rate": 0.565
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 113,
+        "ai_n": 200,
+        "ai_flag_rate": 0.565
+      },
+      "normalization": {
+        "docs_changed": 64,
+        "docs_changed_pct": 16.0,
+        "families": {
+          "zero_width": 4,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 0,
+          "narrow_space": 193,
+          "exotic_space": 0
+        },
+        "removed_total": 4,
+        "replaced_total": 193,
+        "mean_removed_per_doc": 0.01,
+        "mean_replaced_per_doc": 0.48,
+        "restored_exact_docs": 0,
+        "restored_exact_pct": 0.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "synonym_swap",
+      "normalizer_targets_it": false,
+      "before_auc": 0.9523,
+      "before_auc_ci95": [
+        0.9321,
+        0.9703
+      ],
+      "after_auc": 0.9523,
+      "after_auc_ci95": [
+        0.9321,
+        0.9703
+      ],
+      "delta_before_points": -0.19,
+      "delta_after_points": -0.19,
+      "auc_recovered_points": 0.0,
+      "before_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 130,
+        "ai_n": 200,
+        "ai_flag_rate": 0.65
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 130,
+        "ai_n": 200,
+        "ai_flag_rate": 0.65
+      },
+      "normalization": {
+        "docs_changed": 64,
+        "docs_changed_pct": 16.0,
+        "families": {
+          "zero_width": 4,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 0,
+          "narrow_space": 193,
+          "exotic_space": 0
+        },
+        "removed_total": 4,
+        "replaced_total": 193,
+        "mean_removed_per_doc": 0.01,
+        "mean_replaced_per_doc": 0.48,
+        "restored_exact_docs": 20,
+        "restored_exact_pct": 5.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "misspelling",
+      "normalizer_targets_it": false,
+      "before_auc": 0.9583,
+      "before_auc_ci95": [
+        0.9405,
+        0.974
+      ],
+      "after_auc": 0.9583,
+      "after_auc_ci95": [
+        0.9405,
+        0.974
+      ],
+      "delta_before_points": 0.41,
+      "delta_after_points": 0.41,
+      "auc_recovered_points": 0.0,
+      "before_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 113,
+        "ai_n": 200,
+        "ai_flag_rate": 0.565
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 113,
+        "ai_n": 200,
+        "ai_flag_rate": 0.565
+      },
+      "normalization": {
+        "docs_changed": 64,
+        "docs_changed_pct": 16.0,
+        "families": {
+          "zero_width": 4,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 0,
+          "narrow_space": 193,
+          "exotic_space": 0
+        },
+        "removed_total": 4,
+        "replaced_total": 193,
+        "mean_removed_per_doc": 0.01,
+        "mean_replaced_per_doc": 0.48,
+        "restored_exact_docs": 0,
+        "restored_exact_pct": 0.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    },
+    {
+      "attack": "insert_paragraph",
+      "normalizer_targets_it": false,
+      "before_auc": 0.9647,
+      "before_auc_ci95": [
+        0.9487,
+        0.9784
+      ],
+      "after_auc": 0.9647,
+      "after_auc_ci95": [
+        0.9487,
+        0.9784
+      ],
+      "delta_before_points": 1.05,
+      "delta_after_points": 1.05,
+      "auc_recovered_points": 0.0,
+      "before_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 109,
+        "ai_n": 200,
+        "ai_flag_rate": 0.545
+      },
+      "after_flags": {
+        "human_flagged": 1,
+        "human_n": 200,
+        "human_flag_rate": 0.005,
+        "ai_flagged": 109,
+        "ai_n": 200,
+        "ai_flag_rate": 0.545
+      },
+      "normalization": {
+        "docs_changed": 64,
+        "docs_changed_pct": 16.0,
+        "families": {
+          "zero_width": 4,
+          "bidi_control": 0,
+          "soft_hyphen": 0,
+          "homoglyph": 0,
+          "narrow_space": 193,
+          "exotic_space": 0
+        },
+        "removed_total": 4,
+        "replaced_total": 193,
+        "mean_removed_per_doc": 0.01,
+        "mean_replaced_per_doc": 0.48,
+        "restored_exact_docs": 0,
+        "restored_exact_pct": 0.0,
+        "would_refuse_if_raw_gate": 0
+      }
+    }
+  ],
+  "verdict": {
+    "summary": "Normalization restores clean AUC on zero-width, homoglyph, whitespace and combined attacks; style attacks (case swap, synonyms, misspellings, appended paragraphs) are reported unchanged and are not claimed to be fixed.",
+    "normalizer_attacks_restored": [
+      {
+        "attack": "zero_width",
+        "before_auc": 0.8772,
+        "after_auc": 0.9542,
+        "clean_auc": 0.9542
+      },
+      {
+        "attack": "homoglyph",
+        "before_auc": 0.9209,
+        "after_auc": 0.9542,
+        "clean_auc": 0.9542
+      },
+      {
+        "attack": "whitespace",
+        "before_auc": 0.9552,
+        "after_auc": 0.9542,
+        "clean_auc": 0.9542
+      },
+      {
+        "attack": "combined",
+        "before_auc": 0.776,
+        "after_auc": 0.9542,
+        "clean_auc": 0.9542
+      }
+    ],
+    "style_attacks_unchanged": [
+      "case_swap",
+      "synonym_swap",
+      "misspelling",
+      "insert_paragraph"
+    ]
+  },
+  "duration_seconds": 458.6
+}
