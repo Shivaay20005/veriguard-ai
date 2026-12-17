@@ -7,6 +7,7 @@ Endpoints
     GET  /samples                list of bundled demo submissions
     GET  /samples/{name}         raw demo text
     POST /analyze                JSON body {text, mode}
+    POST /anchor-diff            JSON body {original, revised} — factual-anchor check
     POST /analyze-file           multipart upload (.txt .pdf .docx .py .java .cpp ...)
     GET  /report/{id}.txt|.csv   forensic report for a recent submission
 
@@ -29,6 +30,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from src import config as C
+from src.coach import anchor_diff
 from src.code_tells import calibration_note as code_tell_calibration
 from src.compression import calibration_note
 from src.data_loader import dataset_stats
@@ -72,6 +74,11 @@ class AnalyzeRequest(BaseModel):
     text: str = Field(..., max_length=MAX_TEXT_CHARS)
     mode: str = Field("auto", pattern="^(auto|essay|code)$")
     filename: str | None = None
+
+
+class AnchorDiffRequest(BaseModel):
+    original: str = Field(..., max_length=MAX_TEXT_CHARS)
+    revised: str = Field(..., max_length=MAX_TEXT_CHARS)
 
 
 # --------------------------------------------------------------------- meta routes
@@ -172,6 +179,13 @@ def analyze(payload: AnalyzeRequest) -> dict:
         raise HTTPException(503, str(exc)) from exc
     _remember(result)
     return result
+
+
+@app.post("/anchor-diff")
+def anchor_diff_route(payload: AnchorDiffRequest) -> dict:
+    """Check a proposed rewrite for changed numbers, citations, negation or
+    malformed formatting. Never scores the rewrite and never edits anything."""
+    return anchor_diff(payload.original, payload.revised)
 
 
 @app.post("/analyze-file")

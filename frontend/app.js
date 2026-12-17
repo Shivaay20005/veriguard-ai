@@ -60,6 +60,7 @@
     text: "",
     result: null,
     metrics: null,
+    calibration: null,
     compressionCalibration: null,
     forensicCalibration: null,
     codeTellCalibration: null,
@@ -2010,6 +2011,325 @@
     };
   }
 
+  /* ───────────────── Phase 5: coach hints + factual anchor diff ─────────────
+     Mirrors src/coach.py. The coach reads only already-computed segments and
+     surface tells; it never accepts or returns a score, so a suggestion cannot
+     feed back into ai_probability. */
+  const COACH_NOTE =
+    "Pattern index, not a probability of authorship. Rewrite hints are reading " +
+    "suggestions only; they never feed back into the detector score, and this " +
+    "tool does not claim a revised draft will pass any check.";
+  const COACH_DISCLAIMER = "Pattern index, not a probability of authorship.";
+  const COACH_FLAG_AT = 0.8;
+  const COACH_MAX_SENTENCES = 12;
+
+  const COACH_HINTS = {
+    ai_vocab_2023: [
+      "Swap the showy word for the plain word you would say aloud (for example, 'show' instead of 'underscore').",
+      "Keep it only if it is the exact word you mean; otherwise cut it.",
+    ],
+    ai_vocab_2024: [
+      "Use the everyday verb or noun instead of the buzzword (for example, 'use' instead of 'leverage').",
+      "If the sentence still means the same without the word, delete it.",
+    ],
+    ai_vocab_2025: [
+      "Say plainly what is happening instead of using 'enhance', 'highlight' or 'showcase'.",
+      "Name the specific effect or reader takeaway.",
+    ],
+    ai_vocab_2026: [
+      "Ask whether the word carries information here; if not, replace it with a simpler verb.",
+      "Read the sentence aloud and use the word you would actually speak.",
+    ],
+    copula_avoidance: [
+      "Replace 'serves as', 'acts as' or 'represents' with plain 'is' or 'are' where that is what you mean.",
+      "Put the subject and what it is in the same short clause.",
+    ],
+    vague_attribution: [
+      "Name the specific study, author or source, or state the point as your own view.",
+      "If you cannot name the source, drop the 'experts say' style claim.",
+    ],
+    formulaic_framing: [
+      "Delete the opener ('It is important to note that…', 'When it comes to…') and start with the claim.",
+      "Use plain 'in' or 'about' instead of 'in the realm of' or 'in today's…'.",
+    ],
+    negative_parallelism: [
+      "Say the positive claim directly instead of 'not only X but also Y'.",
+      "If the contrast matters, name both sides with concrete details.",
+    ],
+    participial_tail: [
+      "Turn the closing '-ing' clause into its own sentence with a subject and verb.",
+      "If the tail only adds praise ('highlighting the importance'), cut it.",
+    ],
+    rule_of_three: [
+      "Cut the list to the one or two items you can actually support.",
+      "If all three matter, give each one its own sentence with evidence.",
+      "Check whether the third item is there only for rhythm.",
+    ],
+    chatbot_preamble: [
+      "Remove the chat wrapper; start the essay with its own first sentence.",
+      "Keep only text that belongs to the submitted draft.",
+    ],
+    hedging_disclaimer: [
+      "Delete the source-availability disclaimer from the essay body.",
+      "If a limitation matters, state it as a normal sentence about your evidence.",
+    ],
+    source_tracking: [
+      "Remove the tracking parameter from the link and cite the source normally.",
+      "Check that the link points to the source itself, not a chat share link.",
+    ],
+    template_slot: [
+      "Replace the fill-in-the-blank placeholder with your actual topic or detail.",
+      "Read for any other placeholders you still need to fill in.",
+    ],
+    markup: [
+      "Keep essays as plain paragraphs: remove chat-style markdown marks and stray chat typography.",
+      "Check that quotes and dashes are the ones you intended.",
+    ],
+    zero_width: [
+      "Remove the invisible zero-width characters; a clean paste should have none inside words.",
+      "Paste through a plain-text editor once and re-check the fingerprint.",
+    ],
+    nbsp: [
+      "Replace non-breaking spaces with ordinary spaces so the sentence wraps naturally.",
+      "Check that double spaces were not introduced while cleaning the paste.",
+    ],
+    smart_quotes: [
+      "Use straight quotes and dashes if that is your style; otherwise keep them consistent.",
+      "Remember smart quotes alone are common in Word and web exports, not proof of anything.",
+    ],
+  };
+  const COACH_GENERIC_HINTS = [
+    "Read the sentence aloud and say the same idea as if you were explaining it to a classmate.",
+    "Replace an abstract noun with a concrete example, name or number you can support.",
+    "Split the sentence at each new idea so each one has a clear subject and verb.",
+  ];
+
+  const COACH_SAFE_EDITS = [
+    ["remove filler opener", /^\s*(?:It is important to note that|It's important to note that|It is worth noting that|It's worth noting that|Notably,)\s+/i, ""],
+    ["replace 'in the realm of' with 'in'", /\bin the realm of\b/i, "in"],
+    ["replace 'when it comes to' with 'about'", /\bwhen it comes to\b/i, "about"],
+    ["replace \"In today's world,\" with \"Today,\"", /^\s*In today's world,\s*/i, "Today, "],
+    ["replace 'In conclusion,' with 'In short,'", /^\s*In conclusion,\s*/i, "In short, "],
+    ["replace 'serves as' with 'is'", /\bserves as\b/i, "is"],
+    ["replace 'acts as' with 'is'", /\bacts as\b/i, "is"],
+    ["replace 'stands as' with 'is'", /\bstands as\b/i, "is"],
+  ];
+
+  const COACH_NUMBER_RE = /(?<![A-Za-z])(?:\$?\d[\d,]*(?:\.\d+)?%?)(?![A-Za-z])/g;
+  const COACH_NUMBER_WORDS = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "hundred", "thousand",
+    "million", "billion", "first", "second", "third", "half", "double", "twice",
+  ].sort((a, b) => b.length - a.length);
+  const COACH_NUM_WORD_RE = new RegExp(`\\b(?:${COACH_NUMBER_WORDS.join("|")})\\b`, "gi");
+  const COACH_CITATION_RES = [
+    /\[[0-9]+\]/g,
+    /\([A-Z][A-Za-z.'-]+(?:\s+(?:et al\.?|and\s+[A-Z][A-Za-z.'-]+))?,\s*\d{4}[a-z]?\)/g,
+    /\bdoi:\S+/gi,
+  ];
+  const COACH_URL_RE = /https?:\/\/[^\s)]+/g;
+  const COACH_NEGATION_RE =
+    /\b(?:not|no|never|none|neither|nor|without|hardly|barely|rarely|scarcely)\b|\b\w+n't\b/gi;
+
+  function coachNumbers(text) {
+    const found = [];
+    for (const match of String(text || "").matchAll(COACH_NUMBER_RE)) {
+      found.push(match[0].toLowerCase());
+    }
+    for (const match of String(text || "").matchAll(COACH_NUM_WORD_RE)) {
+      found.push(match[0].toLowerCase());
+    }
+    return found;
+  }
+  function coachCitations(text) {
+    const found = [];
+    for (const pattern of COACH_CITATION_RES) {
+      for (const match of String(text || "").matchAll(pattern)) found.push(match[0]);
+    }
+    return found;
+  }
+  function coachNegations(text) {
+    return Array.from(String(text || "").matchAll(COACH_NEGATION_RE), (m) => m[0].toLowerCase());
+  }
+  function coachCounts(list) {
+    const map = new Map();
+    list.forEach((item) => map.set(item, (map.get(item) || 0) + 1));
+    return map;
+  }
+  function coachCounterDiff(a, b) {
+    const ma = coachCounts(a), mb = coachCounts(b);
+    const removed = [], added = [];
+    ma.forEach((count, item) => {
+      const extra = count - (mb.get(item) || 0);
+      for (let i = 0; i < extra; i += 1) removed.push(item);
+    });
+    mb.forEach((count, item) => {
+      const extra = count - (ma.get(item) || 0);
+      for (let i = 0; i < extra; i += 1) added.push(item);
+    });
+    return { removed, added };
+  }
+  function coachPairs(text, open, close) {
+    let depth = 0;
+    for (const ch of String(text || "")) {
+      if (ch === open) depth += 1;
+      else if (ch === close) {
+        depth -= 1;
+        if (depth < 0) return false;
+      }
+    }
+    return depth === 0;
+  }
+  function coachBalanced(text) {
+    const count = (token) => String(text || "").split(token).length - 1;
+    return {
+      square_brackets: coachPairs(text, "[", "]"),
+      parentheses: coachPairs(text, "(", ")"),
+      curly_braces: coachPairs(text, "{", "}"),
+      markdown_bold: count("**") % 2 === 0,
+      backticks: count("`") % 2 === 0,
+      dollar_math: count("$") % 2 === 0,
+    };
+  }
+  function anchorDiff(original, revised) {
+    original = String(original || "");
+    revised = String(revised || "");
+    const warnings = [];
+    const originalNumbers = coachNumbers(original);
+    const revisedNumbers = coachNumbers(revised);
+    let diff = coachCounterDiff(originalNumbers, revisedNumbers);
+    if (diff.removed.length || diff.added.length) {
+      if (diff.removed.length) warnings.push("number(s) removed or changed: " + diff.removed.slice(0, 5).join(", "));
+      if (diff.added.length) warnings.push("number(s) added or changed: " + diff.added.slice(0, 5).join(", "));
+    }
+    const originalCitations = coachCitations(original);
+    const revisedCitations = coachCitations(revised);
+    diff = coachCounterDiff(originalCitations, revisedCitations);
+    if (diff.removed.length || diff.added.length) {
+      if (diff.removed.length) warnings.push("citation(s) dropped or changed: " + diff.removed.slice(0, 5).join(", "));
+      if (diff.added.length) warnings.push("citation(s) added: " + diff.added.slice(0, 5).join(", "));
+    }
+    const originalNegations = coachNegations(original);
+    const revisedNegations = coachNegations(revised);
+    diff = coachCounterDiff(originalNegations, revisedNegations);
+    if (diff.removed.length || diff.added.length) {
+      warnings.push(
+        "negation changed: original had " + (originalNegations.length ? originalNegations.slice(0, 4).join(", ") : "none") +
+        "; rewrite has " + (revisedNegations.length ? revisedNegations.slice(0, 4).join(", ") : "none")
+      );
+    }
+    const originalLinks = coachCounts(original.match(COACH_URL_RE) || []);
+    const revisedLinks = coachCounts(revised.match(COACH_URL_RE) || []);
+    const linkDiff = coachCounterDiff(
+      Array.from(originalLinks.entries()).flatMap(([url, count]) => Array(count).fill(url)),
+      Array.from(revisedLinks.entries()).flatMap(([url, count]) => Array(count).fill(url))
+    );
+    if (linkDiff.removed.length) warnings.push("formatting: URL(s) removed or changed: " + linkDiff.removed.slice(0, 3).join(", "));
+    if (linkDiff.added.length) warnings.push("formatting: URL(s) added: " + linkDiff.added.slice(0, 3).join(", "));
+    const originalBalance = coachBalanced(original);
+    const revisedBalance = coachBalanced(revised);
+    const broken = Object.keys(revisedBalance).filter((name) => !revisedBalance[name] && originalBalance[name]);
+    if (broken.length) warnings.push("formatting: unbalanced delimiter(s) in rewrite: " + broken.join(", "));
+    return {
+      ok: warnings.length === 0,
+      warnings,
+      anchors: {
+        numbers: { original: originalNumbers, revised: revisedNumbers },
+        citations: { original: originalCitations, revised: revisedCitations },
+        negation: { original: originalNegations, revised: revisedNegations },
+        formatting: {
+          original_ok: Object.values(originalBalance).every(Boolean),
+          revised_ok: Object.values(revisedBalance).every(Boolean),
+        },
+      },
+    };
+  }
+
+  function coachHintsFor(tell) {
+    const key = String(tell.key || "");
+    let hints = COACH_HINTS[key] || [];
+    if (!hints.length) hints = tell.kind === "format" ? COACH_HINTS.markup : COACH_GENERIC_HINTS;
+    return Array.from(new Set(hints)).slice(0, 3);
+  }
+  function coachSafeEdits(sentence) {
+    const edits = [];
+    for (const [label, pattern, replacement] of COACH_SAFE_EDITS) {
+      let candidate = sentence.replace(pattern, replacement).replace(/ {2,}/g, " ").trim();
+      if (candidate && candidate[0] === candidate[0].toLowerCase() && sentence.trimStart()[0] === sentence.trimStart()[0].toUpperCase() && /[a-z]/.test(candidate[0])) {
+        candidate = candidate[0].toUpperCase() + candidate.slice(1);
+      }
+      if (!candidate || candidate === sentence) continue;
+      edits.push({
+        label, original: sentence, revised: candidate,
+        anchor_diff: anchorDiff(sentence, candidate),
+      });
+      if (edits.length >= 2) break;
+    }
+    return edits;
+  }
+  function coachReport(result) {
+    result = result || {};
+    const mode = result.mode || "essay";
+    const segments = result.segments || [];
+    const flagged = [];
+    const eligible = [];
+    if (mode === "essay") {
+      for (const segment of segments) {
+        if (!segment || typeof segment !== "object") continue;
+        if (segment.is_prose === false) continue;
+        if (segment.type === "line") continue;
+        const prob = Number(segment.ai_probability || 0);
+        if (!Number.isFinite(prob) || prob + 1e-9 < COACH_FLAG_AT) continue;
+        const sentence = String(segment.text || "").trim();
+        if (!sentence) continue;
+        eligible.push(segment);
+      }
+    }
+    const flaggedTotal = eligible.length;
+    if (mode === "essay") {
+      for (const segment of eligible.slice(0, COACH_MAX_SENTENCES)) {
+        const prob = Number(segment.ai_probability || 0);
+        const sentence = String(segment.text || "").trim();
+        const tells = [];
+        for (const tell of surfaceTells(sentence)) {
+          if (tell.kind === "human") continue;
+          if (!["style", "artifact", "format"].includes(tell.kind)) continue;
+          tells.push({
+            key: tell.key, kind: tell.kind, label: tell.label,
+            count: Number(tell.count || 0),
+            examples: (tell.examples || []).slice(0, 2),
+            hints: coachHintsFor(tell),
+          });
+        }
+        let hints = [];
+        tells.forEach((tell) => { hints = hints.concat(tell.hints); });
+        if (!hints.length) hints = COACH_GENERIC_HINTS.slice();
+        hints = Array.from(new Set(hints)).slice(0, 3);
+        flagged.push({
+          index: segment.index, text: sentence,
+          ai_probability: round(prob, 4),
+          tells, hints,
+          suggested_edits: coachSafeEdits(sentence),
+        });
+      }
+    }
+    let summary;
+    if (mode !== "essay") {
+      summary = "Coach hints are written for essay prose; code lines are not rewritten.";
+    } else if (flaggedTotal > flagged.length) {
+      summary = `Showing ${flagged.length} of ${flaggedTotal} flagged prose sentence(s) at ${Math.round(COACH_FLAG_AT * 100)}%+ — hints are patterns to review, not a score of the draft.`;
+    } else {
+      summary = `${flagged.length} flagged prose sentence(s) at ${Math.round(COACH_FLAG_AT * 100)}%+ — hints are patterns to review, not a score of the draft.`;
+    }
+    return {
+      note: COACH_NOTE, disclaimer: COACH_DISCLAIMER,
+      scope: mode === "essay" ? "essay" : "code",
+      flag_at: COACH_FLAG_AT, score_independent: true,
+      count: flagged.length, flagged_total: flaggedTotal,
+      flagged_sentences: flagged, summary,
+    };
+  }
+
   async function offlineAnalyze(text, mode) {
     const rawText = String(text || "");
     const normalized = normalizeForScoring(rawText);
@@ -2097,7 +2417,7 @@
         ]
       : (codeReadings ? codeTells(scoringText, codeReadings) : []);
 
-    return {
+    const offlineResult = {
       submission_id: Math.random().toString(16).slice(2, 14),
       sha256: null,
       sha256_normalized: null,
@@ -2127,6 +2447,13 @@
         },
         formulaic: formulaicOverride,
         confidence: round(Math.abs(prob - 0.5) * 200, 2),
+        confidence_kind: "margin",
+        margin: round(Math.abs(prob - 0.5) * 200, 2),
+        model_agreement: {
+          available: false, votes_ai: 0, votes_human: 0, total: 0,
+          disagree: false, spread: null,
+        },
+        band_override: null,
         report_percent: proseRule.report_percent,
         flagged_percent: proseRule.flagged_percent,
         band: proseRule.band,
@@ -2169,6 +2496,10 @@
       },
       model_context: { training_rows: null, trained_at: null, best_model: null, dataset_rows: null },
     };
+    /* Coach is attached after the score is final; it reads only segments and
+       surface tells and never touches ai_probability. */
+    offlineResult.coach = coachReport(offlineResult);
+    return offlineResult;
   }
 
   const REASON_TEXT = {
@@ -2438,7 +2769,12 @@
     });
   }
 
-  function verdictLabel(prob) {
+  function verdictLabel(prob, result = null) {
+    /* Phase 5: a split five-model vote is shown as "Not sure" without changing
+       the probability. The backend sets the same override (MIXED / UNCERTAIN). */
+    if (result && (result.verdict?.band_override === "model_disagreement" || result.verdict?.model_agreement?.disagree)) {
+      return "Not sure";
+    }
     if (prob < 0.65) return "Looks human";
     if (prob < 0.8) return "Not sure";
     return "Looks AI-written";
@@ -2505,6 +2841,21 @@
       }
     }
     if (state.result) renderAdvanced(state.result);
+  }
+
+  /* Static copy of the measured AUCs for the Evidence jury tab, generated from
+     models/*.json by tools/render_frontend_calibration.py. Works on the static
+     deployment where the API calibration routes return 404. */
+  async function loadStaticCalibration() {
+    try {
+      const res = await fetch("calibration.json", { cache: "no-store" });
+      if (res.ok) {
+        state.calibration = await res.json();
+        if (state.result) renderJury(state.result);
+      }
+    } catch (_) {
+      /* the jury still renders its counts and quotes without AUCs */
+    }
   }
 
   // The colophon used to carry a hand-typed F1 from an older run. It now reads
@@ -2764,8 +3115,9 @@
     renderGauge(result.verdict.ai_probability);
     /* The backend ships its own classification string for API consumers. The
        page speaks plain English, so the label is derived here from the number
-       and written back onto the result — the export reads the same field. */
-    result.verdict.label = verdictLabel(result.verdict.ai_probability);
+       and written back onto the result — the export reads the same field.
+       A model-disagreement override is preserved as "Not sure". */
+    result.verdict.label = verdictLabel(result.verdict.ai_probability, result);
     const badge = $("#verdict-badge");
     badge.textContent = result.verdict.label;
     badge.dataset.tone = result.verdict.color;
@@ -2814,6 +3166,32 @@
           : `Under ${RELIABLE_ESSAY_WORDS} words: the sentence aggregate is not a document verdict.`;
       }
     }
+    const agreementBanner = $("#agreement-banner");
+    if (agreementBanner) {
+      const agreement = verdict.model_agreement || {};
+      if (agreement.available) {
+        const split = Boolean(agreement.disagree);
+        agreementBanner.hidden = false;
+        agreementBanner.dataset.tone = split ? "disagree" : "agree";
+        agreementBanner.textContent = split
+          ? `Models disagree: ${agreement.votes_ai} of ${agreement.total} call AI and ${agreement.votes_human} call human — shown as Not sure, score unchanged.`
+          : `Models agree: all ${agreement.total} point the same way (${agreement.votes_ai} AI / ${agreement.votes_human} human).`;
+      } else {
+        agreementBanner.hidden = true;
+        agreementBanner.textContent = "";
+      }
+    }
+    const marginReadout = $("#margin-readout");
+    if (marginReadout) {
+      const margin = Number(verdict.margin ?? verdict.confidence);
+      if (Number.isFinite(margin)) {
+        marginReadout.hidden = false;
+        marginReadout.textContent =
+          `Margin above a coin flip: ${margin.toFixed(1)}% (2×|p − 0.5|) — a distance, not a calibrated probability.`;
+      } else {
+        marginReadout.hidden = true;
+      }
+    }
 
     const hashBlock = $("#hash-block");
     hashBlock.hidden = false;
@@ -2823,6 +3201,8 @@
     ["#export-txt", "#export-csv", "#copy-hash"].forEach((s) => { $(s).disabled = false; });
 
     renderSegments(result);
+    renderJury(result);
+    renderCoach(result);
     renderConsensus(result);
     renderFeatures(result);
     if (!state.metrics && result.engine === "offline-heuristic") renderBenchmark();
@@ -3027,10 +3407,381 @@
     KNN: "Nearest neighbours"
   };
 
+  /* ──────────────── Phase 5: Evidence jury + Coach renderers ──────────────── */
+  function juryBest(signals, prefix = null) {
+    const entries = Object.entries(signals || {}).filter(([signal, row]) =>
+      row && typeof row.auc === "number" && (!prefix || signal.startsWith(prefix + ".")));
+    if (!entries.length) return null;
+    entries.sort((a, b) =>
+      Math.max(b[1].auc, 1 - b[1].auc) - Math.max(a[1].auc, 1 - a[1].auc));
+    const [signal, row] = entries[0];
+    return { signal, auc: row.auc, orientation: row.orientation || "ai" };
+  }
+  function juryTellCal(key, kind) {
+    const cal = state.calibration || {};
+    const tells = cal.tells || {};
+    const candidates = kind === "human"
+      ? [`human:${key}`]
+      : [key === "copula_avoidance" ? "copula_avoidance_ratio" : null, `${key}_density`, `${key}_ratio`, key];
+    for (const signal of candidates) {
+      if (!signal) continue;
+      const row = tells[signal];
+      if (row && typeof row.auc === "number") {
+        return { signal, auc: row.auc, orientation: row.orientation || "ai" };
+      }
+    }
+    return null;
+  }
+  function buildJuryRows(result) {
+    if (!result) return [];
+    const rows = [];
+    const cal = state.calibration || {};
+    const mode = result.mode === "code" ? "code" : "essay";
+    const verdict = result.verdict || {};
+    const agreement = verdict.model_agreement || {};
+    const add = (family, tone, directionLabel, count, quote, auc, aucSub, meaning) => {
+      rows.push({ family, tone, directionLabel, count, quote, auc, aucSub, meaning });
+    };
+    const models = result.models || [];
+    if (models.length) {
+      const aucs = models.map((m) => m.roc_auc).filter((v) => typeof v === "number");
+      const maxAuc = aucs.length ? Math.max(...aucs) : null;
+      const bestModel = models.find((m) => m.roc_auc === maxAuc);
+      add(
+        "Five trained models",
+        agreement.disagree ? "neutral" : (verdict.ai_probability >= 0.5 ? "ai" : "human"),
+        agreement.available
+          ? (agreement.disagree
+            ? `split jury · ${agreement.votes_ai} AI / ${agreement.votes_human} human`
+            : `${agreement.votes_ai} AI / ${agreement.votes_human} human`)
+          : "model votes",
+        `${models.length} votes`,
+        models.map((m) => `${m.short} ${(m.ai_probability * 100).toFixed(1)}%`).join(" · "),
+        maxAuc != null ? maxAuc.toFixed(3) : null,
+        bestModel ? `${bestModel.short} ROC-AUC · held-out` : "held-out ROC-AUC",
+        agreement.disagree
+          ? "The models split on the call, so the label is forced to Not sure without changing the score."
+          : "Five estimators read different feature views of the same text; agreement is evidence, not proof."
+      );
+    } else {
+      const top = (result.top_drivers || []).slice(0, 3).map((d) => d.feature).join(" · ");
+      add(
+        "Browser heuristic",
+        verdict.ai_probability >= 0.5 ? "ai" : "human",
+        "single formula · no per-model votes",
+        `${(result.features || []).length} measurements`,
+        top || "no feature rows",
+        null,
+        "model votes need the backend",
+        "Browser mode runs one transparent weighted formula, not the five trained estimators. Start the backend for model-by-model votes."
+      );
+    }
+
+    if (mode === "essay") {
+      const tells = result.tells || [];
+      const styleTells = tells.filter((t) => t.kind === "style");
+      if (styleTells.length) {
+        const count = styleTells.reduce((sum, t) => sum + (t.count || 0), 0);
+        let best = null;
+        for (const tell of styleTells) {
+          const entry = juryTellCal(tell.key, tell.kind);
+          if (entry && (!best || Math.abs(entry.auc - 0.5) > Math.abs(best.auc - 0.5))) {
+            best = { ...entry, key: tell.key };
+          }
+        }
+        const quotes = styleTells.flatMap((t) => (t.examples || []).slice(0, 1)).slice(0, 3);
+        add(
+          "Style phrase families", "neutral", "evidence only · never scored",
+          `${count} hit(s) across ${styleTells.length} families`,
+          quotes.length ? `“${quotes.join("” · “")}”` : styleTells.map((t) => t.label).join(" · "),
+          best ? best.auc.toFixed(3) : null,
+          best ? `${best.signal.replace(/_(density|ratio)$/, "")} · ${best.orientation}` : "no calibrated family",
+          "Counted phrases from public AI-writing guides. Human writers use them too; the measured separation is weak and none of these hits changes the score."
+        );
+      }
+      const artifacts = tells.filter((t) => t.kind === "artifact" || t.kind === "format");
+      if (artifacts.length) {
+        const count = artifacts.reduce((sum, t) => sum + (t.count || 0), 0);
+        const hasArtifact = artifacts.some((t) => t.kind === "artifact");
+        const quotes = artifacts.flatMap((t) => (t.examples || []).slice(0, 1)).slice(0, 3);
+        add(
+          "Paste artifacts & formatting",
+          hasArtifact ? "ai" : "neutral",
+          hasArtifact ? "paste-shaped · strong context" : "formatting · context only",
+          `${count} hit(s) in ${artifacts.length} group(s)`,
+          quotes.join(" · "),
+          null, "exact strings, not an AUC",
+          "Chat wrappers, placeholders, smart quotes and markdown are paste evidence; a Word export can also leave smart quotes."
+        );
+      }
+      const humanTells = tells.filter((t) => t.kind === "human");
+      const relief = verdict.human_relief || {};
+      if ((relief.hits || 0) > 0 || humanTells.length) {
+        let best = null;
+        for (const tell of humanTells) {
+          const entry = juryTellCal(tell.key, tell.kind);
+          if (entry && (!best || Math.abs(entry.auc - 0.5) > Math.abs(best.auc - 0.5))) best = entry;
+        }
+        const quotes = humanTells.flatMap((t) => (t.examples || []).slice(0, 1)).slice(0, 3);
+        add(
+          "Human-side phrasing", "human", "lowers score slightly",
+          `${relief.hits ?? 0} hit(s)`,
+          quotes.length ? quotes.join(" · ") : (relief.families || []).join(", "),
+          best ? best.auc.toFixed(3) : null,
+          best ? `${best.signal.replace(/_(density|ratio)$/, "")} · ${best.orientation}` : "human-leaning",
+          "Everyday qualifiers, plain verbs and wordiness lower the score a little (capped, never in the high band). They are not proof of authorship either."
+        );
+      }
+      const forensic = result.forensics || {};
+      const punct = forensic.punctuation || {};
+      if (punct.available) {
+        const pBest = juryBest(cal.forensics?.signals, "punctuation");
+        add(
+          "Punctuation skeleton", "neutral", "evidence only",
+          `${fmtInt(punct.marks)} mark(s)`,
+          `${punct.comma_per_100}/100 words commas · ${punct.dash_per_100}/100 dashes · 3-mark entropy ${Number(punct.punct_ngram_entropy).toFixed(2)}`,
+          pBest ? pBest.auc.toFixed(3) : null,
+          pBest ? `${pBest.signal.split(".").pop()} · ${pBest.orientation}` : "not calibrated",
+          "Punctuation rhythm separates moderately on average (comma density is the best single signal) and never moves the score."
+        );
+      }
+      if (punct.available && ((punct.zero_width || 0) + (punct.nbsp || 0) + (punct.smart_quotes || 0) > 0)) {
+        const transport = (punct.zero_width || 0) + (punct.nbsp || 0);
+        const zEntry = cal.forensics?.signals?.["punctuation.zero_width"] || null;
+        add(
+          "Transport characters", "neutral", "exact inventory",
+          `${fmtInt(transport)} char(s)`,
+          `zero-width ${punct.zero_width} · nbsp ${punct.nbsp} · smart quotes ${punct.smart_quotes} vs straight ${punct.straight_quotes}`,
+          zEntry && typeof zEntry.auc === "number" ? zEntry.auc.toFixed(3) : null,
+          zEntry ? `zero_width · ${zEntry.orientation}` : "not calibrated",
+          "Invisible characters are stripped before scoring; the SHA-256 and this inventory still describe the original submission. Word exports leave them too."
+        );
+      }
+      const drift = forensic.drift || {};
+      if (drift.available) {
+        const dBest = juryBest(cal.forensics?.signals, "drift");
+        const fcal = cal.forensics || {};
+        add(
+          "Sentence-to-sentence drift", "neutral", "evidence only",
+          `jump rate ${Number(drift.jump_rate).toFixed(2)}`,
+          `adjacent cosine ${Number(drift.mean_cosine).toFixed(3)} · spread ${Number(drift.stdev_cosine).toFixed(3)} · flatness ${Number(drift.flatness).toFixed(3)}`,
+          dBest ? dBest.auc.toFixed(3) : null,
+          dBest ? `${dBest.signal.split(".").pop()} · ${dBest.orientation}` : "not calibrated",
+          fcal.cv_auc != null
+            ? `How smoothly topics follow each other. Adding this block to the models did not help (out-of-fold AUC ${Number(fcal.cv_auc).toFixed(4)}).`
+            : "How smoothly topics follow each other; human essays often jump more."
+        );
+      }
+      const formulaic = result.formulaic || {};
+      if (formulaic.words) {
+        const gate = Boolean(formulaic.gate);
+        const fcal = cal.formulaic || {};
+        add(
+          "Formulaic structure", gate ? "ai" : "neutral",
+          gate ? "raises score (floor only)" : "rule that can raise · not fired",
+          `score ${Number(formulaic.score || 0).toFixed(2)}`,
+          gate
+            ? `${(formulaic.reasons || []).join(", ") || "structural gate"} · floor ${Number(formulaic.floor || 0).toFixed(2)}`
+            : "no chat wrapper or numbered-list skeleton",
+          null,
+          fcal.human_rate != null
+            ? `${fcal.human_rate}% human / ${fcal.ai_rate}% AI gate rate`
+            : "gate rate not loaded",
+          "The only rule-based reading that can change the score: it only raises, to 0.80 with a chat wrapper or 0.75 with a list skeleton and repeated starters."
+        );
+      }
+    } else {
+      const readings = result.code_signals || {};
+      const imports = readings.imports || {};
+      const guards = readings.guards || {};
+      const scaffold = readings.scaffolding || {};
+      if (Object.keys(imports).length) {
+        const best = cal.code_tells?.best?.imports || null;
+        add(
+          "Import layout", "neutral", "evidence only",
+          `${imports.import_count ?? 0} import(s)`,
+          `${imports.import_blocks ?? 0} block(s) · sorted ratio ${imports.import_sorted_ratio == null ? "—" : Number(imports.import_sorted_ratio).toFixed(2)} · after first code ${imports.imports_after_code ?? 0}`,
+          best && typeof best.auc === "number" ? best.auc.toFixed(3) : null,
+          best ? `${best.signal.split(".").pop()} · ${best.orientation}` : "not calibrated",
+          "Import order and count are weak readings on held-out code; all code readings stay inside noise, so they are shown and never scored."
+        );
+      }
+      if (Object.keys(guards).length) {
+        const best = cal.code_tells?.best?.guards || null;
+        add(
+          "Defensive guards", "neutral", "evidence only",
+          `${guards.guard_count ?? 0} guard(s)`,
+          `${guards.guard_per_100_lines ?? 0}/100 lines · ${guards.raise_count ?? 0} raise · ${guards.isinstance_count ?? 0} isinstance`,
+          best && typeof best.auc === "number" ? best.auc.toFixed(3) : null,
+          best ? `${best.signal.split(".").pop()} · ${best.orientation}` : "not calibrated",
+          "Defensive checks are a style reading, not a verdict; the strongest guard signal stays close to chance."
+        );
+      }
+      if (Object.keys(scaffold).length) {
+        const best = cal.code_tells?.best?.scaffolding || null;
+        add(
+          "Scaffolding & debug residue", "neutral", "evidence only",
+          `${(scaffold.docstring_count || 0) + (scaffold.type_hint_count || 0)} scaffold(s)`,
+          `${scaffold.docstring_count ?? 0} docstring(s) · ${scaffold.type_hint_count ?? 0} type hint(s) · main guard ${scaffold.main_guard ? "present" : "absent"} · debug residue ${scaffold.debug_comment_count ?? 0}`,
+          best && typeof best.auc === "number" ? best.auc.toFixed(3) : null,
+          best ? `${best.signal.split(".").pop()} · ${best.orientation}` : "not calibrated",
+          "Docstrings, type hints and comments are context; the held-out code split shows the block adds almost nothing over the ensemble."
+        );
+      }
+      const codeTellsList = (result.tells || []).filter((t) => t.kind === "code");
+      if (codeTellsList.length) {
+        const count = codeTellsList.reduce((sum, t) => sum + (t.count || 0), 0);
+        const quotes = codeTellsList.flatMap((t) => (t.examples || []).slice(0, 1)).slice(0, 3);
+        add(
+          "Code surface tells", "neutral", "evidence only",
+          `${count} hit(s)`,
+          quotes.join(" · ") || codeTellsList.map((t) => t.label).join(" · "),
+          null, "not separately calibrated",
+          "Named code-shape clues such as import order or debug residue; context only."
+        );
+      }
+    }
+
+    const provenance = result.provenance || {};
+    if (provenance.available) {
+      const classes = provenance.classes || {};
+      const codepoints = (provenance.codepoints || []).slice(0, 3).map((row) => `${row.code} x${row.count}`).join(" · ");
+      add(
+        "Invisible-character inventory",
+        "neutral",
+        provenance.total > 0 ? "exact count · inspect" : "exact count · clean paste",
+        `${fmtInt(provenance.total || 0)} char(s)`,
+        codepoints || `zero-width ${classes.zero_width || 0} · bidi ${classes.bidi_control || 0} · narrow ${classes.narrow_space || 0}`,
+        null, "not a classifier",
+        "A count, not a probability: zero invisible characters proves a clean paste, not a human author."
+      );
+    }
+    const comp = result.compression || {};
+    if (comp.available) {
+      const cBest = cal.compression?.best || null;
+      add(
+        "Compression / repetition", "neutral", "context only",
+        `${Number(comp.saved_percent || 0).toFixed(1)}% saved`,
+        `zlib ratio ${Number(comp.zlib_ratio || 0).toFixed(3)} · entropy ${Number(comp.entropy_bits_per_byte || 0).toFixed(2)} bits/byte`,
+        cBest && typeof cBest.auc === "number" ? cBest.auc.toFixed(3) : null,
+        cBest && cBest.signal ? `${cBest.signal} · ${cBest.orientation}` : "not calibrated",
+        "A repetition reading; AI text compresses slightly better in length bands, but the effect is far below the ensemble and never scores."
+      );
+    }
+    return rows;
+  }
+
+  function renderJury(result) {
+    const list = $("#jury-list");
+    if (!list) return;
+    const count = $("#jury-count");
+    const foot = $("#jury-foot");
+    const rows = buildJuryRows(result);
+    if (count) count.textContent = rows.length ? `${rows.length} family row(s)` : "—";
+    if (!rows.length) {
+      list.innerHTML = `<div class="empty-state" role="status">
+        <p>No evidence yet.</p>
+        <small>Check a text and this jury lists each signal family with what it counted,
+        which way it points, a literal quote, and the AUC it measured on held-out texts.</small>
+      </div>`;
+      if (foot) foot.textContent = "";
+      return;
+    }
+    list.innerHTML = rows.map((row) => `
+      <div class="jury-row" role="listitem">
+        <div class="jury-family">
+          <strong>${escapeHtml(row.family)}</strong>
+          <span class="jury-direction" data-tone="${escapeHtml(row.tone)}">${escapeHtml(row.directionLabel)}</span>
+        </div>
+        <div class="jury-body">
+          <span class="jury-count-line">${escapeHtml(row.count)}</span>
+          ${row.quote ? `<span class="jury-quote">${escapeHtml(row.quote)}</span>` : ""}
+          <span class="jury-meaning">${escapeHtml(row.meaning)}</span>
+        </div>
+        <div class="jury-auc">
+          <b>${row.auc ? escapeHtml(row.auc) : "—"}</b>
+          <span>${escapeHtml(row.aucSub || "not a classifier")}</span>
+        </div>
+      </div>`).join("");
+    if (foot) {
+      const cal = state.calibration || {};
+      const gen = cal.generated_at ? `calibration snapshot ${String(cal.generated_at).slice(0, 10)} · ` : "";
+      foot.textContent =
+        `${gen}AUC 0.5 is chance and 1.0 ranks every AI text above every human one on the grouped held-out split. ` +
+        "The jury does not vote the score up: only the five models and the formulaic floor move the number.";
+    }
+  }
+
+  function renderCoach(result) {
+    const list = $("#coach-list");
+    const summary = $("#coach-summary");
+    const note = $("#coach-note");
+    if (!list) return;
+    const coach = result ? (result.coach || coachReport(result)) : null;
+    if (note && coach?.note) note.textContent = coach.note;
+    if (!coach) {
+      if (summary) summary.textContent = "—";
+      list.innerHTML = `<div class="empty-state" role="status">
+        <p>No coach hints yet.</p>
+        <small>Check a text: flagged prose sentences at 80%+ will show the specific tell,
+        plain-language rewrite hints, and a factual-anchor check for any mechanical edit.</small>
+      </div>`;
+      return;
+    }
+    if (summary) summary.textContent = coach.summary;
+    if (!coach.flagged_sentences.length) {
+      list.innerHTML = `<p class="coach-empty-note" role="status">${escapeHtml(
+        coach.scope === "code"
+          ? "Code mode: line windows are not rewritten here. Coach hints are written for essay prose."
+          : "No prose sentence crossed the 80% flag line — nothing to coach on this draft."
+      )}</p>`;
+      return;
+    }
+    list.innerHTML = coach.flagged_sentences.map((item, index) => {
+      const tells = (item.tells || []).map((tell) => {
+        const quotes = (tell.examples || []).map((e) => `<q>${escapeHtml(e)}</q>`).join(" ");
+        return `<li><strong>${escapeHtml(tell.label)}</strong> ×${escapeHtml(tell.count)}${quotes ? ` — ${quotes}` : ""}</li>`;
+      }).join("");
+      const hints = (item.hints || []).map((hint) => `<li>${escapeHtml(hint)}</li>`).join("");
+      const edits = (item.suggested_edits || []).map((edit) => {
+        const diff = edit.anchor_diff || {};
+        const warnings = diff.warnings || [];
+        const anchorText = diff.ok
+          ? "Factual anchors preserved: numbers, citations, negation and formatting unchanged."
+          : `Check before using: ${warnings.join("; ")}`;
+        return `<div class="coach-edit">
+          <span class="coach-edit-label">Suggested edit · ${escapeHtml(edit.label)}</span>
+          <p class="coach-edit-revised">${escapeHtml(edit.revised)}</p>
+          <p class="coach-anchor${diff.ok ? "" : " is-warn"}">${escapeHtml(anchorText)}</p>
+        </div>`;
+      }).join("");
+      return `<article class="coach-item" aria-label="Flagged sentence ${index + 1}">
+        <div class="coach-head">
+          <span class="coach-kicker">Flagged prose sentence ${index + 1} of ${coach.flagged_total || coach.count}</span>
+          <span class="coach-prob">${(Number(item.ai_probability) * 100).toFixed(1)}% sentence signal</span>
+        </div>
+        <p class="coach-sentence">${escapeHtml(item.text)}</p>
+        ${tells
+          ? `<div class="coach-block"><h4>Specific tells in this sentence</h4><ul class="coach-tells">${tells}</ul></div>`
+          : `<div class="coach-block"><h4>Specific tells in this sentence</h4><p class="jury-meaning">No surface phrase matched; the hints below are generic reading suggestions.</p></div>`}
+        <div class="coach-block"><h4>Rewrite hints (choose, do not auto-apply)</h4><ul class="coach-hints">${hints}</ul></div>
+        ${edits
+          ? `<div class="coach-block"><h4>Mechanical edit candidates · anchor check</h4><div class="coach-edits">${edits}</div></div>`
+          : ""}
+      </article>`;
+    }).join("");
+  }
+
   function renderConsensus(result) {
     const list = $("#consensus-list");
     list.innerHTML = "";
-    $("#ensemble-readout").innerHTML = `Overall <strong>${(result.verdict.ai_probability * 100).toFixed(1)}%</strong> AI`;
+    const agreement = result.verdict.model_agreement || {};
+    const agreementText = agreement.available
+      ? agreement.disagree
+        ? ` · ${agreement.votes_ai} AI / ${agreement.votes_human} human — split, shown as unsure`
+        : ` · all ${agreement.total} agree (${agreement.votes_ai} AI / ${agreement.votes_human} human)`
+      : "";
+    $("#ensemble-readout").innerHTML = `Overall <strong>${(result.verdict.ai_probability * 100).toFixed(1)}%</strong> AI${escapeHtml(agreementText)}`;
 
     if (!result.models || !result.models.length) {
       list.innerHTML = `<div class="empty-state">
@@ -3050,7 +3801,8 @@
       const strong = document.createElement("strong");
       strong.textContent = MODEL_LABEL[m.short] || m.short;
       const small = document.createElement("small");
-      small.textContent = `${fmtPct(m.accuracy, 0)} accurate on tests`;
+      const vote = m.ai_probability >= 0.5 ? "calls AI" : "calls human";
+      small.textContent = `${fmtPct(m.accuracy, 0)} accurate on tests · ${vote}`;
       name.append(strong, small);
 
       const track = document.createElement("div");
@@ -3718,7 +4470,16 @@
           + `${(r.verdict.formulaic.reasons || []).join(", ")}`]
         : []),
       `Level          : ${{ low: "Low", medium: "Unclear", high: "High" }[r.verdict.risk] || r.verdict.risk}`,
+      `Margin         : ${Number(r.verdict.margin ?? r.verdict.confidence ?? 0).toFixed(1)}% (2×|p − 0.5|, not a calibrated probability)`,
+      ...(r.verdict.model_agreement && r.verdict.model_agreement.available
+        ? [`Agreement      : ${r.verdict.model_agreement.votes_ai}/${r.verdict.model_agreement.total} models call AI (>=50%), `
+          + `${r.verdict.model_agreement.votes_human} human`
+          + (r.verdict.model_agreement.disagree ? " -> MODELS DISAGREE: shown as Not sure" : " -> models agree")]
+        : []),
       "How to read    : under 65 looks human · 65-79 not sure · 80+ looks AI-written",
+      ...(r.verdict.model_agreement && r.verdict.model_agreement.disagree
+        ? ["Model split    : some models call AI, some call human — the label is held at Not sure without changing the score."]
+        : []),
       "",
       "HOW EACH MODEL VOTED",
       "-".repeat(78),
@@ -3860,6 +4621,27 @@
       lines.push(`  [${(s.ai_probability * 100).toFixed(1)}%] ${s.text.slice(0, 96).replace(/\n/g, " ")}`);
       if (s.reason) lines.push(`           -> ${s.reason}`);
     });
+    const coach = r.coach || coachReport(r);
+    if (coach) {
+      lines.push(
+        "", "COACH HINTS (pattern index, not a probability of authorship)", "-".repeat(78),
+        `Note          : ${coach.note}`,
+        `Flagged prose : ${coach.count || 0} sentence(s) at 80%+ · suggestions never re-score the text`,
+      );
+      (coach.flagged_sentences || []).slice(0, 12).forEach((item) => {
+        lines.push(`  [${(Number(item.ai_probability) * 100).toFixed(1)}%] ${item.text}`);
+        (item.tells || []).forEach((tell) => {
+          const examples = (tell.examples || []).join(", ");
+          lines.push(`      tell: ${tell.label} x${tell.count}${examples ? ` (${examples})` : ""}`);
+        });
+        (item.hints || []).forEach((hint) => lines.push(`      hint: ${hint}`));
+        (item.suggested_edits || []).forEach((edit) => {
+          const diff = edit.anchor_diff || {};
+          lines.push(`      edit (${edit.label}): ${edit.revised}`);
+          if (!diff.ok) (diff.warnings || []).forEach((w) => lines.push(`        warning: ${w}`));
+        });
+      });
+    }
     lines.push(
       "",
       "TELEMETRY",
@@ -3909,6 +4691,14 @@
     push("verdict", "formulaic_reasons", (formulaic.reasons || []).join(","));
     push("verdict", "formulaic_floor", formulaic.floor);
     push("verdict", "risk", r.verdict.risk);
+    push("verdict", "confidence_kind", r.verdict.confidence_kind || "margin");
+    push("verdict", "margin", r.verdict.margin ?? r.verdict.confidence);
+    const csvAgreement = r.verdict.model_agreement || {};
+    push("verdict", "agreement.available", Boolean(csvAgreement.available));
+    push("verdict", "agreement.votes_ai", csvAgreement.votes_ai || 0);
+    push("verdict", "agreement.votes_human", csvAgreement.votes_human || 0);
+    push("verdict", "agreement.disagree", Boolean(csvAgreement.disagree));
+    push("verdict", "band_override", r.verdict.band_override || "");
     r.models.forEach((m) => push("model", m.short, m.ai_probability));
     r.top_drivers.forEach((d) => push("driver", d.feature, `${d.value} | share ${d.share}`));
     if (r.segment_summary.prose !== undefined) {
@@ -3968,8 +4758,8 @@
       push("formulaic", "rhythm.std_normalised", formulaicReadings.rhythm.normalised.std);
       push("formulaic", "script.mixed_tail", formulaicReadings.script.mixed_script_tail);
     }
-    const readings = r.code_signals || {};
-    [["imports", readings.imports], ["guards", readings.guards], ["scaffolding", readings.scaffolding]]
+    const csvCodeReadings = r.code_signals || {};
+    [["imports", csvCodeReadings.imports], ["guards", csvCodeReadings.guards], ["scaffolding", csvCodeReadings.scaffolding]]
       .forEach(([family, block]) => {
         if (!block) return;
         Object.entries(block).forEach(([key, value]) => {
@@ -3978,6 +4768,25 @@
           }
         });
       });
+    const csvCoach = r.coach || coachReport(r);
+    if (csvCoach) {
+      push("coach", "note", csvCoach.note);
+      push("coach", "disclaimer", csvCoach.disclaimer);
+      push("coach", "score_independent", Boolean(csvCoach.score_independent));
+      push("coach", "count", csvCoach.count || 0);
+      (csvCoach.flagged_sentences || []).forEach((item) => {
+        push("coach_sentence", item.index, `${item.ai_probability} | ${item.text}`);
+        (item.tells || []).forEach((tell) => {
+          push("coach_tell", tell.key, `count=${tell.count} | ${(tell.examples || []).join(", ")}`);
+        });
+        (item.hints || []).forEach((hint) => push("coach_hint", item.index, hint));
+        (item.suggested_edits || []).forEach((edit) => {
+          const diff = edit.anchor_diff || {};
+          push("coach_edit", edit.label,
+            `revised=${edit.revised} | anchors_ok=${Boolean(diff.ok)} | ${(diff.warnings || []).join("; ")}`);
+        });
+      });
+    }
     return rows.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
   }
 
@@ -4180,6 +4989,7 @@
     window.addEventListener("resize", debounce(() => { autoGrowEditor(); syncGutter(); }, 180));
 
     updateMeta();
+    loadStaticCalibration();
     pingBackend().then((ok) => {
       if (!ok) {
         toast("Backend not running — offline heuristic engine active. Start `uvicorn backend.main:app` for the trained ensemble.", "info", 7000);
@@ -4199,5 +5009,6 @@
     stripLineMarkers, formulaicSignals, applyFormulaicOverride, invisibleScan,
     normalizeForScoring, offlineAnalyze, detectMode, splitSentences, segmentUnits, segmentRule,
     buildOfflineSegments, shortTextMessage,
+    anchorDiff, coachReport, verdictLabel, buildReportText, buildReportCsv,
   };
 })();

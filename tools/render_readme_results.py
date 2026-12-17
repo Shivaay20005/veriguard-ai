@@ -27,6 +27,7 @@ HOLDOUT = Path("models/holdout_report.json")
 SEGMENT = Path("models/segment_report.json")
 HUMANIZER = Path("models/humanizer_measurements.json")
 ADVERSARIAL = Path("models/adversarial_measurements.json")
+AGREEMENT = Path("models/agreement_measurements.json")
 BEGIN = "<!-- RESULTS-BEGIN -->"
 END = "<!-- RESULTS-END -->"
 
@@ -825,6 +826,87 @@ def main() -> None:
             "corpus text already contained invisible characters normalize the same way in "
             "every row). This project makes no claim to fix style attacks — that is a model "
             "limitation, not a hygiene bug."
+        )
+        add("")
+
+    if AGREEMENT.exists():
+        agr = json.loads(AGREEMENT.read_text(encoding="utf-8"))
+        em = agr["modes"]["essay"]
+        cm = agr["modes"]["code"]
+        coach = agr["coach"]
+        add("### Cross-model agreement, margin label and Coach mode — Phase 5")
+        add("")
+        add(
+            "`python -m tools.measure_agreement` scores a deterministic sample of the "
+            f"group-disjoint held-out split ({em['documents']} essays: "
+            f"{em['human_documents']} human / {em['ai_documents']} AI; {cm['documents']} code "
+            f"files: {cm['human_documents']} human / {cm['ai_documents']} AI) with the same five "
+            "model probabilities and weights `Analyzer.analyze` uses. A document is **split** "
+            "when at least one model is at or above 0.50 and at least one is below (0 < votes_ai "
+            "< 5); a split vote forces the visible label to `MIXED / UNCERTAIN` (UI: `Not sure`) "
+            "with `band_override: \"model_disagreement\"`, while `ai_probability` is left "
+            "untouched. The verdict's `confidence` is labelled `confidence_kind: \"margin\"` — "
+            "`2·|p−0.5|`, not a calibrated probability of authorship — and `margin` carries the "
+            "same number under its honest name. Brackets are 95 % percentile bootstrap CIs "
+            "(1,000 resamples, seed 42)."
+        )
+        add("")
+        add("| Mode | Held-out sample | Ensemble AUC | Split vote | Correct when unanimous | Correct when split | High band (≥ 0.80) moved to MIXED |")
+        add("|---|---:|---:|---|---:|---:|---|")
+        for label, mode in (("Essay", em), ("Code", cm)):
+            hi = mode["high_band_override"]
+            split = mode["split"]
+            add(
+                f"| {label} | {mode['documents']} | {mode['auc']['auc']:.4f} "
+                f"[{mode['auc']['ci95'][0]:.4f}–{mode['auc']['ci95'][1]:.4f}] | "
+                f"{split['hits']}/{mode['documents']} = **{split['rate'] * 100:.1f} %** "
+                f"[{split['ci95'][0] * 100:.1f}–{split['ci95'][1] * 100:.1f}%] | "
+                f"**{mode['agreement_vs_truth']['unanimous']['accuracy'] * 100:.2f} %** | "
+                f"**{mode['agreement_vs_truth']['split']['accuracy'] * 100:.2f} %** | "
+                f"**{hi['would_be_overridden']} of {hi['weighted_high_band']}** "
+                f"(human {hi['human_high_band_overridden']}/{hi['human_high_band']}, "
+                f"AI {hi['ai_high_band_overridden']}/{hi['ai_high_band']}) |"
+            )
+        add("")
+        add(
+            f"**What agreement buys and costs.** On essays the five models split on "
+            f"**{em['split']['rate'] * 100:.1f} %** of the sample ({em['split']['hits']}/"
+            f"{em['documents']}), and when they agree the ensemble is right "
+            f"**{em['agreement_vs_truth']['unanimous']['accuracy'] * 100:.2f} %** of the time "
+            f"versus **{em['agreement_vs_truth']['split']['accuracy'] * 100:.2f} %** when split. "
+            f"The override moves **{em['high_band_override']['would_be_overridden']} of "
+            f"{em['high_band_override']['weighted_high_band']}** essay documents out of the high "
+            f"band — all {em['high_band_override']['ai_high_band_overridden']} of them AI in this "
+            f"sample, with {em['high_band_override']['human_high_band_overridden']} human high-band "
+            f"documents touched because none of the {em['by_truth']['human']['documents']} sampled "
+            "human essays reached the high band. Code is far noisier: the models split on "
+            f"**{cm['split']['rate'] * 100:.1f} %** of code files and the override pulls "
+            f"**{cm['high_band_override']['would_be_overridden']} of "
+            f"{cm['high_band_override']['weighted_high_band']}** high-band code results to MIXED. "
+            "Changing the label never changes the probability; the score, relief, formulaic floor "
+            "and report parity remain the same numbers."
+        )
+        add("")
+        add(
+            "**Coach is a pattern index, not a probability of authorship.** The Coach tab reads "
+            "the already-computed segments and never re-scores a suggestion: in the held-out audit "
+            f"({coach['documents']} essays, {coach['flagged_total']} prose sentences flagged at "
+            f"≥ 0.80 across them, first {coach['flagged_shown']} shown) every flagged sentence got "
+            f"{coach['hints_min']}–{coach['hints_max']} plain-language rewrite hints. "
+            f"**{coach['sentences_with_named_tell']}/{coach['flagged_shown']}** "
+            f"(**{coach['share_named_tell'] * 100:.2f} %**) carried a named surface tell ("
+            + ", ".join(f"`{k}` ×{v}" for k, v in list(coach["tell_keys"].items())[:6])
+            + "); the rest get generic clarity hints. Only mechanical edits are offered as text "
+            f"replacements — **{coach['mechanical_edits']} mechanical edit** candidates in the "
+            f"slice, {coach['mechanical_edits_anchor_ok']} passing the factual-anchor check and "
+            f"{coach['mechanical_edits_anchor_warned']} warned (the anchor check flags changed "
+            "numbers, dropped citations, changed negation, malformed formatting tokens and URLs). "
+            "The detector score was unchanged on "
+            f"{coach['probability_unchanged_documents']}/{coach['documents']} documents, and a "
+            "regression test monkeypatches `coach_report` out to prove the Coach cannot feed back "
+            "into `ai_probability`. Suggestions are never shown as \"will now pass\": the panel "
+            "prints \"Pattern index, not a probability of authorship.\" Writing help is for "
+            "clarity and voice, not for defeating academic-integrity checks."
         )
         add("")
 

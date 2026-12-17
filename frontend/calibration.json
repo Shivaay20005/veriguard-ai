@@ -1,0 +1,449 @@
+{
+  "generated_at": "2026-12-17T10:38:11+00:00",
+  "source": "generated from models/*.json by tools/render_frontend_calibration.py",
+  "models": {
+    "essay": {
+      "best_model": "logreg",
+      "name": "Logistic Regression (L2)",
+      "roc_auc": 0.971741817565672,
+      "accuracy": 0.9169714703730797,
+      "f1": 0.9280050745321916,
+      "test_documents": 2734
+    },
+    "code": {
+      "best_model": "logreg",
+      "name": "Logistic Regression (L2)",
+      "roc_auc": 0.767079134708497,
+      "accuracy": 0.7107266435986159,
+      "f1": 0.632688927943761,
+      "test_documents": 1445
+    }
+  },
+  "tells": {
+    "human:qualifiers": {
+      "auc": 0.3584,
+      "orientation": "human"
+    },
+    "qualifier_density": {
+      "auc": 0.3667,
+      "orientation": "human"
+    },
+    "rule_of_three_density": {
+      "auc": 0.6064,
+      "orientation": "ai"
+    },
+    "ai_vocab_2024_density": {
+      "auc": 0.5797,
+      "orientation": "ai"
+    },
+    "ai_vocab_2023_density": {
+      "auc": 0.5686,
+      "orientation": "ai"
+    },
+    "plain_verb_ratio": {
+      "auc": 0.4567,
+      "orientation": "human"
+    },
+    "human:plain_verbs": {
+      "auc": 0.4572,
+      "orientation": "human"
+    },
+    "formulaic_framing_density": {
+      "auc": 0.5337,
+      "orientation": "ai"
+    },
+    "human:simple_copula": {
+      "auc": 0.4672,
+      "orientation": "human"
+    },
+    "simple_copula_density": {
+      "auc": 0.4683,
+      "orientation": "human"
+    },
+    "human:wordy": {
+      "auc": 0.4789,
+      "orientation": "human"
+    },
+    "ai_vocab_2026_density": {
+      "auc": 0.5162,
+      "orientation": "ai"
+    },
+    "wordy_construction_density": {
+      "auc": 0.4857,
+      "orientation": "human"
+    },
+    "em_dash_density": {
+      "auc": 0.5098,
+      "orientation": "ai"
+    },
+    "copula_avoidance_ratio": {
+      "auc": 0.5088,
+      "orientation": "ai"
+    },
+    "negative_parallelism_density": {
+      "auc": 0.5086,
+      "orientation": "ai"
+    },
+    "human:superlatives": {
+      "auc": 0.5054,
+      "orientation": "ai"
+    },
+    "vague_attribution_density": {
+      "auc": 0.4959,
+      "orientation": "human"
+    },
+    "participial_tail_density": {
+      "auc": 0.5032,
+      "orientation": "ai"
+    },
+    "ai_vocab_2025_density": {
+      "auc": 0.5025,
+      "orientation": "ai"
+    },
+    "abstract_landscape_density": {
+      "auc": 0.5006,
+      "orientation": "ai"
+    }
+  },
+  "forensics": {
+    "documents": 2734,
+    "signals": {
+      "punctuation.comma_per_100": {
+        "auc": 0.7835,
+        "orientation": "ai"
+      },
+      "punctuation.dash_per_100": {
+        "auc": 0.7173,
+        "orientation": "ai"
+      },
+      "punctuation.punct_per_100_words": {
+        "auc": 0.6876,
+        "orientation": "ai"
+      },
+      "drift.max_cosine": {
+        "auc": 0.3134,
+        "orientation": "human"
+      },
+      "drift.jump_rate": {
+        "auc": 0.6818,
+        "orientation": "ai"
+      },
+      "drift.range_cosine": {
+        "auc": 0.325,
+        "orientation": "human"
+      },
+      "drift.mean_cosine": {
+        "auc": 0.3317,
+        "orientation": "human"
+      },
+      "drift.flatness": {
+        "auc": 0.6658,
+        "orientation": "ai"
+      },
+      "drift.stdev_cosine": {
+        "auc": 0.3342,
+        "orientation": "human"
+      },
+      "drift.median_cosine": {
+        "auc": 0.3516,
+        "orientation": "human"
+      },
+      "punctuation.nbsp": {
+        "auc": 0.3692,
+        "orientation": "human"
+      },
+      "punctuation.nbsp_per_10k": {
+        "auc": 0.3697,
+        "orientation": "human"
+      },
+      "punctuation.quote_per_100": {
+        "auc": 0.4138,
+        "orientation": "human"
+      },
+      "punctuation.no_space_after_punct": {
+        "auc": 0.4158,
+        "orientation": "human"
+      },
+      "punctuation.no_space_after_punct_per_1000": {
+        "auc": 0.4171,
+        "orientation": "human"
+      },
+      "punctuation.non_ascii": {
+        "auc": 0.4205,
+        "orientation": "human"
+      },
+      "punctuation.non_ascii_share": {
+        "auc": 0.4258,
+        "orientation": "human"
+      },
+      "punctuation.punct_ngram_entropy": {
+        "auc": 0.435,
+        "orientation": "human"
+      },
+      "punctuation.space_before_punct": {
+        "auc": 0.4354,
+        "orientation": "human"
+      },
+      "punctuation.space_before_punct_per_1000": {
+        "auc": 0.4356,
+        "orientation": "human"
+      },
+      "punctuation.question_per_100": {
+        "auc": 0.4421,
+        "orientation": "human"
+      },
+      "punctuation.colon_per_100": {
+        "auc": 0.5459,
+        "orientation": "ai"
+      },
+      "drift.min_cosine": {
+        "auc": 0.5405,
+        "orientation": "ai"
+      },
+      "drift.smooth_rate": {
+        "auc": 0.466,
+        "orientation": "human"
+      },
+      "punctuation.available": {
+        "auc": 0.5299,
+        "orientation": "ai"
+      },
+      "punctuation.smart_quote_share": {
+        "auc": 0.5239,
+        "orientation": "ai"
+      },
+      "punctuation.smart_quotes": {
+        "auc": 0.5239,
+        "orientation": "ai"
+      },
+      "punctuation.smart_apostrophes": {
+        "auc": 0.5201,
+        "orientation": "ai"
+      },
+      "drift.available": {
+        "auc": 0.5162,
+        "orientation": "ai"
+      },
+      "punctuation.punct_entropy": {
+        "auc": 0.5145,
+        "orientation": "ai"
+      },
+      "punctuation.paren_per_100": {
+        "auc": 0.4924,
+        "orientation": "human"
+      },
+      "punctuation.zero_width": {
+        "auc": 0.5035,
+        "orientation": "ai"
+      },
+      "punctuation.zero_width_per_10k": {
+        "auc": 0.5035,
+        "orientation": "ai"
+      },
+      "punctuation.exclamation_per_100": {
+        "auc": 0.503,
+        "orientation": "ai"
+      },
+      "punctuation.semicolon_per_100": {
+        "auc": 0.4975,
+        "orientation": "human"
+      },
+      "punctuation.double_space_per_1000": {
+        "auc": 0.5007,
+        "orientation": "ai"
+      },
+      "punctuation.double_spaces": {
+        "auc": 0.5007,
+        "orientation": "ai"
+      },
+      "punctuation.ellipsis_per_100": {
+        "auc": 0.5003,
+        "orientation": "ai"
+      },
+      "punctuation.punct_ngram_reuse": {
+        "auc": 0.4997,
+        "orientation": "human"
+      }
+    },
+    "best": {
+      "punctuation": {
+        "signal": "punctuation.comma_per_100",
+        "auc": 0.7835,
+        "orientation": "ai"
+      },
+      "drift": {
+        "signal": "drift.max_cosine",
+        "auc": 0.3134,
+        "orientation": "human"
+      }
+    },
+    "ensemble_auc": 0.962,
+    "ensemble_plus_forensics_auc": 0.9618,
+    "cv_auc": 0.9616,
+    "verdict": "real but small: a few readings separate weakly, and the block adds little over the ensemble"
+  },
+  "compression": {
+    "documents": 2734,
+    "best": {
+      "signal": "compressed_bytes_per_100_words",
+      "auc": 0.6819,
+      "orientation": "ai"
+    },
+    "verdict": "real but small: AI text compresses better in every length band, yet the effect is far below the ensemble and adds little when fitted on held-out data"
+  },
+  "code_tells": {
+    "documents": 1445,
+    "signals": {
+      "scaffolding.blank_ratio": {
+        "auc": 0.5541,
+        "orientation": "ai"
+      },
+      "guards.function_count": {
+        "auc": 0.5382,
+        "orientation": "ai"
+      },
+      "scaffolding.residue_score": {
+        "auc": 0.4658,
+        "orientation": "human"
+      },
+      "imports.import_sorted_ratio": {
+        "auc": 0.5334,
+        "orientation": "ai"
+      },
+      "imports.import_count": {
+        "auc": 0.4739,
+        "orientation": "human"
+      },
+      "scaffolding.line_count": {
+        "auc": 0.4763,
+        "orientation": "human"
+      },
+      "scaffolding.debug_comment_count": {
+        "auc": 0.4772,
+        "orientation": "human"
+      },
+      "imports.import_blocks": {
+        "auc": 0.4774,
+        "orientation": "human"
+      },
+      "imports.has_imports": {
+        "auc": 0.4803,
+        "orientation": "human"
+      },
+      "scaffolding.commented_code_lines": {
+        "auc": 0.4804,
+        "orientation": "human"
+      },
+      "scaffolding.commented_code_ratio": {
+        "auc": 0.4804,
+        "orientation": "human"
+      },
+      "imports.imports_after_code": {
+        "auc": 0.4853,
+        "orientation": "human"
+      },
+      "imports.import_sorted_blocks": {
+        "auc": 0.4889,
+        "orientation": "human"
+      },
+      "scaffolding.comment_ratio": {
+        "auc": 0.4902,
+        "orientation": "human"
+      },
+      "guards.guard_per_function": {
+        "auc": 0.4906,
+        "orientation": "human"
+      },
+      "scaffolding.docstring_count": {
+        "auc": 0.4935,
+        "orientation": "human"
+      },
+      "scaffolding.documented_function_share": {
+        "auc": 0.4938,
+        "orientation": "human"
+      },
+      "guards.guard_per_100_lines": {
+        "auc": 0.4938,
+        "orientation": "human"
+      },
+      "guards.guard_count": {
+        "auc": 0.4939,
+        "orientation": "human"
+      },
+      "imports.import_stdlib_share": {
+        "auc": 0.5045,
+        "orientation": "ai"
+      },
+      "guards.negative_check_count": {
+        "auc": 0.4955,
+        "orientation": "human"
+      },
+      "scaffolding.type_hint_share": {
+        "auc": 0.503,
+        "orientation": "ai"
+      },
+      "guards.raise_per_function": {
+        "auc": 0.4973,
+        "orientation": "human"
+      },
+      "scaffolding.type_hint_count": {
+        "auc": 0.5024,
+        "orientation": "ai"
+      },
+      "guards.isinstance_count": {
+        "auc": 0.4983,
+        "orientation": "human"
+      },
+      "scaffolding.main_guard": {
+        "auc": 0.5011,
+        "orientation": "ai"
+      },
+      "guards.none_check_count": {
+        "auc": 0.4989,
+        "orientation": "human"
+      },
+      "guards.try_block_count": {
+        "auc": 0.501,
+        "orientation": "ai"
+      },
+      "guards.raise_count": {
+        "auc": 0.4992,
+        "orientation": "human"
+      },
+      "scaffolding.todo_count": {
+        "auc": 0.5007,
+        "orientation": "ai"
+      },
+      "guards.raise_value_or_type": {
+        "auc": 0.4994,
+        "orientation": "human"
+      }
+    },
+    "best": {
+      "imports": {
+        "signal": "imports.import_sorted_ratio",
+        "auc": 0.5334,
+        "orientation": "ai"
+      },
+      "guards": {
+        "signal": "guards.function_count",
+        "auc": 0.5382,
+        "orientation": "ai"
+      },
+      "scaffolding": {
+        "signal": "scaffolding.blank_ratio",
+        "auc": 0.5541,
+        "orientation": "ai"
+      }
+    },
+    "ensemble_auc": 0.7296,
+    "cv_auc": 0.7357,
+    "verdict": "real but small: a few code readings separate weakly, and the block adds little over the ensemble"
+  },
+  "formulaic": {
+    "documents": 2734,
+    "human_rate": 0.0,
+    "ai_rate": 2.4555,
+    "verdict": "bounded: gate fires on 0.00% of human and 2.46% of AI essays; worst-case FPR rise +0.00 pts, AI recall change +1.66 pts"
+  }
+}

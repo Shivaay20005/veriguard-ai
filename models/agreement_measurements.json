@@ -1,0 +1,407 @@
+{
+  "phase": "5",
+  "generated_at": "2026-12-17T10:47:30+00:00",
+  "tool": "tools.measure_agreement",
+  "split": {
+    "strategy": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42), fold 0 held out",
+    "seed": 42,
+    "essay": {
+      "test_documents": 2734,
+      "sampled": 600,
+      "sampled_human": 300,
+      "sampled_ai": 300
+    },
+    "code": {
+      "test_documents": 1445,
+      "sampled": 400,
+      "sampled_human": 200,
+      "sampled_ai": 200
+    }
+  },
+  "definitions": {
+    "vote_at": 0.5,
+    "disagree": "at least one model >= 0.50 and at least one model < 0.50",
+    "high_band": 0.8,
+    "score_note": "weighted five-model ensemble, the same weights Analyzer.analyze uses; relief and formulaic floor are not applied in this agreement measurement",
+    "probability_unchanged": "the override changes only the label/risk band, never ai_probability"
+  },
+  "modes": {
+    "essay": {
+      "documents": 600,
+      "human_documents": 300,
+      "ai_documents": 300,
+      "auc": {
+        "auc": 0.9542,
+        "ci95": [
+          0.9376,
+          0.9694
+        ]
+      },
+      "accuracy_at_50": {
+        "rate": 0.8983,
+        "ci95": [
+          0.875,
+          0.9217
+        ],
+        "documents": 600,
+        "hits": 539
+      },
+      "vote_distribution": {
+        "0_ai": 234,
+        "1_ai": 59,
+        "2_ai": 28,
+        "3_ai": 47,
+        "4_ai": 55,
+        "5_ai": 177
+      },
+      "split": {
+        "rate": 0.315,
+        "ci95": [
+          0.2767,
+          0.3517
+        ],
+        "documents": 600,
+        "hits": 189
+      },
+      "mean_spread_split": 0.7598,
+      "mean_spread_unanimous": 0.1808,
+      "mean_votes_ai_split": 2.519,
+      "agreement_vs_truth": {
+        "unanimous": {
+          "documents": 411,
+          "correct": 387,
+          "accuracy": 0.9416
+        },
+        "split": {
+          "documents": 189,
+          "correct": 152,
+          "accuracy": 0.8042
+        }
+      },
+      "high_band_override": {
+        "threshold": 0.8,
+        "weighted_high_band": 188,
+        "would_be_overridden": 19,
+        "human_high_band": 0,
+        "human_high_band_overridden": 0,
+        "ai_high_band": 188,
+        "ai_high_band_overridden": 19,
+        "probability_unchanged": true
+      },
+      "by_truth": {
+        "human": {
+          "documents": 300,
+          "split": {
+            "rate": 0.2933,
+            "ci95": [
+              0.24,
+              0.3467
+            ],
+            "documents": 300,
+            "hits": 88
+          },
+          "unanimous_ai": {
+            "rate": 0.0033,
+            "ci95": [
+              0.0,
+              0.01
+            ],
+            "documents": 300,
+            "hits": 1
+          },
+          "unanimous_human": {
+            "rate": 0.7033,
+            "ci95": [
+              0.6532,
+              0.7533
+            ],
+            "documents": 300,
+            "hits": 211
+          },
+          "ensemble_high_band": {
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "documents": 300,
+            "hits": 0
+          },
+          "high_band_split_override": {
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "documents": 300,
+            "hits": 0
+          }
+        },
+        "ai": {
+          "documents": 300,
+          "split": {
+            "rate": 0.3367,
+            "ci95": [
+              0.2833,
+              0.39
+            ],
+            "documents": 300,
+            "hits": 101
+          },
+          "unanimous_ai": {
+            "rate": 0.5867,
+            "ci95": [
+              0.5333,
+              0.6433
+            ],
+            "documents": 300,
+            "hits": 176
+          },
+          "unanimous_human": {
+            "rate": 0.0767,
+            "ci95": [
+              0.0499,
+              0.11
+            ],
+            "documents": 300,
+            "hits": 23
+          },
+          "ensemble_high_band": {
+            "rate": 0.6267,
+            "ci95": [
+              0.5733,
+              0.6801
+            ],
+            "documents": 300,
+            "hits": 188
+          },
+          "high_band_split_override": {
+            "rate": 0.0633,
+            "ci95": [
+              0.0367,
+              0.09
+            ],
+            "documents": 300,
+            "hits": 19
+          }
+        }
+      },
+      "model_agreement_row": {
+        "mean_votes_ai": 2.268,
+        "models": [
+          "logreg",
+          "tree",
+          "nb",
+          "gnb",
+          "knn"
+        ]
+      }
+    },
+    "code": {
+      "documents": 400,
+      "human_documents": 200,
+      "ai_documents": 200,
+      "auc": {
+        "auc": 0.7522,
+        "ci95": [
+          0.7069,
+          0.8
+        ]
+      },
+      "accuracy_at_50": {
+        "rate": 0.7025,
+        "ci95": [
+          0.655,
+          0.7475
+        ],
+        "documents": 400,
+        "hits": 281
+      },
+      "vote_distribution": {
+        "0_ai": 103,
+        "1_ai": 107,
+        "2_ai": 52,
+        "3_ai": 61,
+        "4_ai": 50,
+        "5_ai": 27
+      },
+      "split": {
+        "rate": 0.675,
+        "ci95": [
+          0.6275,
+          0.72
+        ],
+        "documents": 400,
+        "hits": 270
+      },
+      "mean_spread_split": 0.5261,
+      "mean_spread_unanimous": 0.3203,
+      "mean_votes_ai_split": 2.2,
+      "agreement_vs_truth": {
+        "unanimous": {
+          "documents": 130,
+          "correct": 95,
+          "accuracy": 0.7308
+        },
+        "split": {
+          "documents": 270,
+          "correct": 186,
+          "accuracy": 0.6889
+        }
+      },
+      "high_band_override": {
+        "threshold": 0.8,
+        "weighted_high_band": 41,
+        "would_be_overridden": 18,
+        "human_high_band": 1,
+        "human_high_band_overridden": 0,
+        "ai_high_band": 40,
+        "ai_high_band_overridden": 18,
+        "probability_unchanged": true
+      },
+      "by_truth": {
+        "human": {
+          "documents": 200,
+          "split": {
+            "rate": 0.63,
+            "ci95": [
+              0.56,
+              0.695
+            ],
+            "documents": 200,
+            "hits": 126
+          },
+          "unanimous_ai": {
+            "rate": 0.015,
+            "ci95": [
+              0.0,
+              0.0301
+            ],
+            "documents": 200,
+            "hits": 3
+          },
+          "unanimous_human": {
+            "rate": 0.355,
+            "ci95": [
+              0.29,
+              0.43
+            ],
+            "documents": 200,
+            "hits": 71
+          },
+          "ensemble_high_band": {
+            "rate": 0.005,
+            "ci95": [
+              0.0,
+              0.015
+            ],
+            "documents": 200,
+            "hits": 1
+          },
+          "high_band_split_override": {
+            "rate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "documents": 200,
+            "hits": 0
+          }
+        },
+        "ai": {
+          "documents": 200,
+          "split": {
+            "rate": 0.72,
+            "ci95": [
+              0.66,
+              0.78
+            ],
+            "documents": 200,
+            "hits": 144
+          },
+          "unanimous_ai": {
+            "rate": 0.12,
+            "ci95": [
+              0.075,
+              0.165
+            ],
+            "documents": 200,
+            "hits": 24
+          },
+          "unanimous_human": {
+            "rate": 0.16,
+            "ci95": [
+              0.1149,
+              0.2101
+            ],
+            "documents": 200,
+            "hits": 32
+          },
+          "ensemble_high_band": {
+            "rate": 0.2,
+            "ci95": [
+              0.145,
+              0.255
+            ],
+            "documents": 200,
+            "hits": 40
+          },
+          "high_band_split_override": {
+            "rate": 0.09,
+            "ci95": [
+              0.055,
+              0.135
+            ],
+            "documents": 200,
+            "hits": 18
+          }
+        }
+      },
+      "model_agreement_row": {
+        "mean_votes_ai": 1.823,
+        "models": [
+          "logreg",
+          "tree",
+          "nb",
+          "gnb",
+          "knn"
+        ]
+      }
+    }
+  },
+  "coach": {
+    "documents": 80,
+    "flagged_total": 306,
+    "flagged_shown": 256,
+    "sentences_with_named_tell": 37,
+    "sentences_generic_hints": 219,
+    "share_named_tell": 0.1445,
+    "hints_min": 2,
+    "hints_max": 3,
+    "mechanical_edits": 10,
+    "mechanical_edits_anchor_ok": 10,
+    "mechanical_edits_anchor_warned": 0,
+    "tell_keys": {
+      "rule_of_three": 22,
+      "copula_avoidance": 3,
+      "ai_vocab_2026": 3,
+      "ai_vocab_2024": 3,
+      "formulaic_framing": 3,
+      "negative_parallelism": 3,
+      "participial_tail": 2,
+      "ai_vocab_2023": 2,
+      "markup": 1
+    },
+    "score_independent_documents": 80,
+    "probability_unchanged_documents": 80,
+    "note": "Coach reads already-computed segments only; no suggestion is re-scored."
+  },
+  "verdict": {
+    "override_rule": "0 < votes_ai < 5 -> MIXED / UNCERTAIN, risk medium, score unchanged",
+    "essay_split_rate": 0.315,
+    "code_split_rate": 0.675,
+    "essay_high_band_overridden": 19,
+    "code_high_band_overridden": 18
+  },
+  "elapsed_seconds": 85.0
+}

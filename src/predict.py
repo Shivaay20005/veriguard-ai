@@ -47,6 +47,7 @@ from src.essay_features import (
     split_sentences,
 )
 from src.forensics import forensic_signals, forensic_tells
+from src.coach import coach_report
 from src.normalize import normalize_for_scoring
 from src.provenance import invisible_scan
 from src.formulaic import (
@@ -92,19 +93,26 @@ def _logit(p: float) -> float:
     return float(np.log(p / (1 - p)))
 
 
-def _band(prob: float) -> dict:
+def _band(prob: float, disagree: bool = False) -> dict:
     """Decision bands, not probability buckets.
 
     The model's raw P(AI) is shown unchanged next to this label. The band is a
     precision-favouring operating point chosen because a false accusation costs
     more than a missed flag: below 0.65 the case is not called, 0.65-0.80 is
     explicitly uncertain, and only 0.80+ is called high AI probability.
+
+    Phase 5: when the five model votes disagree (some at or above 0.50, some
+    below) the label is forced to MIXED / UNCERTAIN without changing the score.
+    A split jury is not a confident call, whatever the weighted average says.
     """
+    if disagree:
+        return {"label": "MIXED / UNCERTAIN", "risk": "medium", "color": "amber",
+                "override": "model_disagreement"}
     if prob < C.VERDICT_THRESHOLDS["human_max"]:
-        return {"label": "LIKELY HUMAN", "risk": "low", "color": "emerald"}
+        return {"label": "LIKELY HUMAN", "risk": "low", "color": "emerald", "override": None}
     if prob < C.VERDICT_THRESHOLDS["ai_min"]:
-        return {"label": "MIXED / UNCERTAIN", "risk": "medium", "color": "amber"}
-    return {"label": "HIGH AI PROBABILITY", "risk": "high", "color": "crimson"}
+        return {"label": "MIXED / UNCERTAIN", "risk": "medium", "color": "amber", "override": None}
+    return {"label": "HIGH AI PROBABILITY", "risk": "high", "color": "crimson", "override": None}
 
 
 class Analyzer:
@@ -488,6 +496,21 @@ class Analyzer:
         if not model_rows:
             raise RuntimeError("No model produced a prediction")
 
+        # Phase 5 jury agreement: a split five-model vote is reported as
+        # MIXED / UNCERTAIN regardless of the weighted average; the score
+        # itself is never changed by agreement. 0.50 is each model's own
+        # argmax boundary, not an extra tuned threshold.
+        model_probs = [float(m["ai_probability"]) for m in model_rows]
+        votes_ai = sum(1 for p in model_probs if p >= 0.5)
+        model_agreement = {
+            "available": True,
+            "votes_ai": votes_ai,
+            "votes_human": len(model_probs) - votes_ai,
+            "total": len(model_probs),
+            "disagree": 0 < votes_ai < len(model_probs),
+            "spread": round(max(model_probs) - min(model_probs), 4),
+        }
+
         ensemble = weighted_sum / weight_total
 
         # ---- human-side relief (§11), bounded and gated
@@ -521,7 +544,7 @@ class Analyzer:
             adjusted, formulaic_override = apply_override(adjusted, formulaic)
         else:
             formulaic_override = None
-        verdict = _band(adjusted)
+        verdict = _band(adjusted, disagree=bool(model_agreement["disagree"]))
 
         # ---- evidence beyond the model input (never scored)
         if prefix == "essay":
@@ -601,6 +624,13 @@ class Analyzer:
                 },
                 "formulaic": formulaic_override,
                 "confidence": round(abs(float(adjusted) - 0.5) * 200, 2),
+                # Phase 5: the number above is a margin, not a calibrated
+                # probability. Kept under `confidence` for compatibility and
+                # labelled honestly everywhere it is printed.
+                "confidence_kind": "margin",
+                "margin": round(abs(float(adjusted) - 0.5) * 200, 2),
+                "model_agreement": model_agreement,
+                "band_override": verdict["override"],
                 # Phase 1 report parity (guide §5.2–§5.5). `ai_percent` stays the
                 # document model; `report_percent` is flagged prose sentences /
                 # prose sentences and is only numeric at or above the 20% rule.
@@ -656,6 +686,10 @@ class Analyzer:
                 "dataset_rows": report_block.get("rows"),
             },
         }
+        # Phase 5 student-facing Coach hints. Pure read of segments + surface
+        # tells; score-independent and attached after the score is final, so a
+        # suggestion can never feed back into ai_probability.
+        result["coach"] = coach_report(result)
         return result
 
     # -------------------------------------------------------------------- reports
@@ -692,6 +726,40 @@ class Analyzer:
                     f"PDF pages     : {notes.get('pages_total')} total · "
                     f"{len(notes['pages_failed'])} failed extraction"
                 )
+        agreement = verdict.get("model_agreement") or {}
+        agreement_lines: list[str] = []
+        if agreement.get("available"):
+            agreement_lines.append(
+                f"Agreement      : {agreement['votes_ai']}/{agreement['total']} models call AI (>=50%), "
+                f"{agreement['votes_human']} human"
+                + (" -> MODELS DISAGREE: shown as MIXED / UNCERTAIN" if agreement.get("disagree") else " -> models agree")
+            )
+        coach = result.get("coach") or {}
+        coach_lines: list[str] = []
+        if coach:
+            coach_lines = [
+                "",
+                "COACH HINTS (pattern index, not a probability of authorship)",
+                "-" * 78,
+                f"Note          : {coach.get('note')}",
+                f"Flagged prose : {coach.get('count', 0)} sentence(s) at 80%+ · suggestions never re-score the text",
+            ]
+            for item in (coach.get("flagged_sentences") or [])[:12]:
+                coach_lines.append(f"  [{item.get('ai_probability', 0) * 100:.1f}%] {item.get('text')}")
+                for tell in item.get("tells") or []:
+                    examples = ", ".join(tell.get("examples") or [])
+                    coach_lines.append(
+                        f"      tell: {tell.get('label')} x{tell.get('count', 0)}"
+                        + (f" ({examples})" if examples else "")
+                    )
+                for hint in item.get("hints") or []:
+                    coach_lines.append(f"      hint: {hint}")
+                for edit in item.get("suggested_edits") or []:
+                    diff = edit.get("anchor_diff") or {}
+                    coach_lines.append(f"      edit ({edit.get('label')}): {edit.get('revised')}")
+                    if not diff.get("ok"):
+                        for warning in diff.get("warnings") or []:
+                            coach_lines.append(f"        warning: {warning}")
         norm = result.get("normalization") or {}
         norm_families = norm.get("families") or {}
         if norm.get("changed"):
@@ -738,13 +806,14 @@ class Analyzer:
                 else f"Reliability    : short code sample — under {C.RELIABLE_CODE_LINES} lines"
             ),
             f"Risk Band      : {verdict['risk'].upper()}",
-            f"Confidence     : {verdict['confidence']:.1f}%",
+            f"Margin         : {verdict['confidence']:.1f}% (2*|p-0.5|, not a calibrated probability)",
             f"Decision bands : <{C.VERDICT_THRESHOLDS['human_max']:.2f} likely human · "
             f"{C.VERDICT_THRESHOLDS['human_max']:.2f}-{C.VERDICT_THRESHOLDS['ai_min']:.2f} mixed / uncertain · "
             f">={C.VERDICT_THRESHOLDS['ai_min']:.2f} high AI probability",
             "",
             "MODEL CONSENSUS",
             "-" * 78,
+            *agreement_lines,
             f"{'Model':<26}{'AI prob':>9}{'Accuracy':>10}{'F1':>8}{'ROC-AUC':>9}",
         ]
         for m in result["models"]:
@@ -941,6 +1010,7 @@ class Analyzer:
             f"Segments {result['telemetry']['sentences']} | Feature dim {result['telemetry']['feature_dim']}",
             f"Training data {result['model_context']['training_rows']:,} rows per modality, "
             f"trained {result['model_context']['trained_at']}",
+            *coach_lines,
             "",
             "DISCLAIMER: this is a probabilistic signal, not proof of misconduct.",
             "It must be combined with a human review before any academic action.",
@@ -985,6 +1055,14 @@ class Analyzer:
         writer.writerow(["verdict", "reliable", bool(result["verdict"].get("reliable", True))])
         writer.writerow(["verdict", "words", result["verdict"].get("words", result["telemetry"]["words"])])
         writer.writerow(["verdict", "risk", result["verdict"]["risk"]])
+        writer.writerow(["verdict", "confidence_kind", result["verdict"].get("confidence_kind", "margin")])
+        writer.writerow(["verdict", "margin", result["verdict"].get("confidence")])
+        agreement = result["verdict"].get("model_agreement") or {}
+        writer.writerow(["verdict", "agreement.available", bool(agreement.get("available"))])
+        writer.writerow(["verdict", "agreement.votes_ai", agreement.get("votes_ai", 0)])
+        writer.writerow(["verdict", "agreement.votes_human", agreement.get("votes_human", 0)])
+        writer.writerow(["verdict", "agreement.disagree", bool(agreement.get("disagree"))])
+        writer.writerow(["verdict", "band_override", result["verdict"].get("band_override") or ""])
         for m in result["models"]:
             writer.writerow(["model", m["short"], f"{m['ai_probability']:.4f}"])
             writer.writerow(["model_metrics", m["short"], f"acc={m['accuracy']} f1={m['f1']} auc={m['roc_auc']}"])
@@ -1058,6 +1136,25 @@ class Analyzer:
                         "zlib_prefix_ratio", "entropy_bits_per_byte",
                         "compressed_bytes_per_100_words", "saved_percent"):
                 writer.writerow(["compression", key, comp.get(key)])
+        coach = result.get("coach") or {}
+        if coach:
+            writer.writerow(["coach", "note", coach.get("note", "")])
+            writer.writerow(["coach", "disclaimer", coach.get("disclaimer", "")])
+            writer.writerow(["coach", "score_independent", bool(coach.get("score_independent"))])
+            writer.writerow(["coach", "count", coach.get("count", 0)])
+            for item in coach.get("flagged_sentences") or []:
+                writer.writerow(["coach_sentence", item.get("index"),
+                                 f"{item.get('ai_probability')} | {item.get('text')}"])
+                for tell in item.get("tells") or []:
+                    writer.writerow(["coach_tell", tell.get("key"),
+                                     f"count={tell.get('count')} | {', '.join(tell.get('examples') or [])}"])
+                for hint in item.get("hints") or []:
+                    writer.writerow(["coach_hint", item.get("index"), hint])
+                for edit in item.get("suggested_edits") or []:
+                    diff = edit.get("anchor_diff") or {}
+                    writer.writerow(["coach_edit", edit.get("label"),
+                                     f"revised={edit.get('revised')} | anchors_ok={bool(diff.get('ok'))} | "
+                                     + "; ".join(diff.get("warnings") or [])])
         return buf.getvalue()
 
 

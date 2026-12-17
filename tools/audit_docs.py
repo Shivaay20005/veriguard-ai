@@ -30,6 +30,7 @@ comp = json.loads((ROOT / "models" / "compression_measurements.json").read_text(
 formulaic = json.loads((ROOT / "models" / "formulaic_measurements.json").read_text(encoding="utf-8"))
 humanizer = json.loads((ROOT / "models" / "humanizer_measurements.json").read_text(encoding="utf-8"))
 adversarial = json.loads((ROOT / "models" / "adversarial_measurements.json").read_text(encoding="utf-8"))
+agreement = json.loads((ROOT / "models" / "agreement_measurements.json").read_text(encoding="utf-8"))
 
 fx_rows = {row["signal"]: row for row in fx["signals"]}
 code_rows = {row["signal"]: row for row in code["signals"]}
@@ -191,13 +192,57 @@ def main() -> int:
           and f"{adversarial['clean']['auc']:.4f}" in GUIDE
           and "no immunity claim" in GUIDE)
 
+    # --- Cross-model agreement, margin label and Coach (Phase 5) ----------------
+    agr_e = agreement["modes"]["essay"]
+    agr_c = agreement["modes"]["code"]
+    agr_coach = agreement["coach"]
+    check("README names Phase 5 Coach, jury, margin and agreement",
+          "src/coach.py" in README and "tools/measure_agreement.py" in README
+          and "/anchor-diff" in README and "anchor_diff" in README
+          and "confidence_kind" in README
+          and "not a calibrated probability" in README
+          and "Pattern index, not a probability of authorship." in README
+          and "Evidence jury" in README)
+    check("README Phase 5 agreement split rates",
+          f"{agr_e['split']['rate'] * 100:.1f} %" in README
+          and f"{agr_c['split']['rate'] * 100:.1f} %" in README,
+          f"{agr_e['split']['rate']:.4f} / {agr_c['split']['rate']:.4f}")
+    check("README Phase 5 agreement accuracy unanimous vs split",
+          f"{agr_e['agreement_vs_truth']['unanimous']['accuracy'] * 100:.2f} %" in README
+          and f"{agr_e['agreement_vs_truth']['split']['accuracy'] * 100:.2f} %" in README)
+    check("README Phase 5 high-band override counts",
+          f"{agr_e['high_band_override']['would_be_overridden']} of "
+          f"{agr_e['high_band_override']['weighted_high_band']}" in README
+          and f"{agr_c['high_band_override']['would_be_overridden']} of "
+              f"{agr_c['high_band_override']['weighted_high_band']}" in README)
+    check("README Phase 5 Coach audit numbers",
+          f"{agr_coach['sentences_with_named_tell']}/{agr_coach['flagged_shown']}" in README
+          and f"{agr_coach['share_named_tell'] * 100:.2f} %" in README
+          and f"{agr_coach['flagged_total']} prose sentences" in README
+          and f"{agr_coach['mechanical_edits']} mechanical edit" in README)
+    check("guide documents Phase 5 Coach, jury, margin and agreement",
+          "src/coach.py" in GUIDE
+          and "tools.measure_agreement" in GUIDE
+          and "models/agreement_measurements.json" in GUIDE
+          and "frontend/calibration.json" in GUIDE
+          and "/anchor-diff" in GUIDE
+          and "confidence_kind" in GUIDE
+          and "not a calibrated probability" in GUIDE
+          and "Pattern index, not a probability of authorship." in GUIDE
+          and f"{agr_e['split']['rate'] * 100:.1f}%" in GUIDE
+          and f"{agr_c['split']['rate'] * 100:.1f}%" in GUIDE
+          and f"{agr_coach['sentences_with_named_tell']}/{agr_coach['flagged_shown']}" in GUIDE
+          and f"{agr_coach['share_named_tell'] * 100:.2f}%" in GUIDE,
+          "Phase 5 tokens/numbers missing from guide")
+
     # --- Publication hygiene -----------------------------------------------------
     LIVE = README.replace(HISTORY, "")
     for stale in ("132 checks", "169 checks", "105 checks", "135 checks",
-                  "40 marks", "0.780", "0.9605", "0.7346", "0.8905", "0.8964"):
+                  "40 marks", "0.780", "0.9605", "0.7346", "0.8905", "0.8964",
+                  "**221** offline checks", "221 offline checks", "**209** offline checks"):
         check(f"no stale token in live docs: {stale}", stale not in LIVE and stale not in GUIDE)
-    check("README counts 221 offline", "**221** offline checks" in README)
-    check("guide counts 221 offline", "221 offline checks" in GUIDE and "--api adds the live API checks" in GUIDE)
+    check("README counts 258 offline", "**258** offline checks" in README)
+    check("guide counts 258 offline", "258 offline checks" in GUIDE and "--api adds the live API checks" in GUIDE)
     check("guide has 3.7", "3.7 Advanced signals" in GUIDE)
     check("guide names every new family",
           all(word in GUIDE for word in ("Punctuation skeleton", "Transport characters",

@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-serif-400i.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="fonts/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="stylesheet" href="styles.css?v=2026-12-17a" />
+<link rel="stylesheet" href="styles.css?v=2026-12-17b" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23F3EFE5'/%3E%3Cpath d='M15 17 32 49 49 17' fill='none' stroke='%2317150F' stroke-width='6' stroke-linejoin='miter'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -213,6 +213,8 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
     <p class="reliability-banner" id="reliability-banner" hidden>
       Under 300 words: the sentence aggregate is not a document verdict.
     </p>
+    <p class="agreement-banner" id="agreement-banner" hidden role="status"></p>
+    <p class="margin-readout" id="margin-readout" hidden></p>
 
     <div class="export-row">
       <button class="btn btn-small" id="export-txt" disabled>
@@ -253,6 +255,14 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
       <button class="tab is-active" data-tab="attribution" role="tab" aria-selected="true"
               aria-controls="panel-attribution" id="tab-attribution" tabindex="0">
         Sentences
+      </button>
+      <button class="tab" data-tab="jury" role="tab" aria-selected="false"
+              aria-controls="panel-jury" id="tab-jury" tabindex="-1">
+        Evidence jury
+      </button>
+      <button class="tab" data-tab="coach" role="tab" aria-selected="false"
+              aria-controls="panel-coach" id="tab-coach" tabindex="-1">
+        Coach
       </button>
       <button class="tab" data-tab="consensus" role="tab" aria-selected="false"
               aria-controls="panel-consensus" id="tab-consensus" tabindex="-1">
@@ -303,6 +313,41 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
       </div>
     </div>
 
+    <div class="tab-panel" data-panel="jury" id="panel-jury"
+         role="tabpanel" aria-labelledby="tab-jury" tabindex="0">
+      <div class="panel-toolbar">
+        <div class="legend">
+          <span class="legend-item legend-quiet">Each signal family is one row: count, direction, quote, measured AUC. Only the five models and the formulaic floor can move the score.</span>
+        </div>
+        <div class="toolbar-right" id="jury-count">—</div>
+      </div>
+      <div class="jury-list" id="jury-list" role="list" aria-live="polite">
+        <div class="empty-state" role="status">
+          <p>No evidence yet.</p>
+          <small>Check a text and this jury lists each signal family with what it counted,
+          which way it points, a literal quote, and the AUC it measured on held-out texts.</small>
+        </div>
+      </div>
+      <p class="jury-foot" id="jury-foot"></p>
+    </div>
+
+    <div class="tab-panel" data-panel="coach" id="panel-coach"
+         role="tabpanel" aria-labelledby="tab-coach" tabindex="0">
+      <div class="coach-banner" role="note">
+        <strong>Pattern index, not a probability of authorship.</strong>
+        <span id="coach-note">Rewrite hints are reading suggestions only; they never feed
+        back into the checker score, and nothing here says a revised draft will pass any check.</span>
+      </div>
+      <p class="coach-summary" id="coach-summary" aria-live="polite">—</p>
+      <div class="coach-list" id="coach-list">
+        <div class="empty-state" role="status">
+          <p>No coach hints yet.</p>
+          <small>Check a text: flagged prose sentences at 80%+ will show the specific tell,
+          plain-language rewrite hints, and a factual-anchor check for any mechanical edit.</small>
+        </div>
+      </div>
+    </div>
+
     <div class="tab-panel" data-panel="consensus" id="panel-consensus"
          role="tabpanel" aria-labelledby="tab-consensus" tabindex="0">
       <div class="panel-toolbar">
@@ -322,7 +367,8 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
         <summary>Writing measurements behind the score</summary>
         <div class="tech-body">
           <p class="tab-note">“Effect” shows which way each measurement pushed: positive toward AI,
-          negative toward human. It is evidence, not a vote.</p>
+          negative toward human. It is evidence, not a vote — the Evidence jury tab puts each
+          family side by side with its measured AUC.</p>
           <div class="table-wrap">
             <table class="data-table" id="feature-table">
               <caption class="visually-hidden">Top writing measurements for this text</caption>
@@ -630,6 +676,6 @@ Press Ctrl + Enter to check it. Not sure what to try? Use “Load an example” 
 <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
-<script src="app.js?v=2026-12-17a"></script>
+<script src="app.js?v=2026-12-17b"></script>
 </body>
 </html>

@@ -169,5 +169,97 @@ check("attacked text: provenance still inspects original bytes",
   && attackedOffline.telemetry.normalized_chars === numbered.length,
   `prov=${attackedOffline.provenance.total} chars=${attackedOffline.telemetry.chars}/${attackedOffline.telemetry.normalized_chars}`);
 
+// ---- Phase 5: margin label, model agreement, evidence jury, Coach, anchors ---
+check("offline verdict is labelled a margin, not calibrated confidence",
+  cleanOffline.verdict.confidence_kind === "margin"
+  && cleanOffline.verdict.margin === cleanOffline.verdict.confidence
+  && Math.abs(cleanOffline.verdict.margin - Math.round(Math.abs(cleanOffline.verdict.ai_probability - 0.5) * 20000) / 100) < 0.011
+  && cleanOffline.verdict.model_agreement.available === false
+  && cleanOffline.verdict.model_agreement.disagree === false
+  && cleanOffline.verdict.band_override === null,
+  `margin=${cleanOffline.verdict.margin} kind=${cleanOffline.verdict.confidence_kind}`);
+
+const aiEssayText = fs.readFileSync("data/samples/sample_essay_ai.txt", "utf8");
+const aiOffline = await M.offlineAnalyze(aiEssayText, "essay");
+const aiCoach = aiOffline.coach;
+check("AI-style essay: coach flags prose at 80%+ with hints and anchor-checked edits",
+  aiCoach.scope === "essay"
+  && aiCoach.score_independent === true
+  && aiCoach.disclaimer.includes("Pattern index")
+  && aiCoach.count === aiCoach.flagged_sentences.length
+  && aiCoach.count > 0
+  && aiCoach.flagged_sentences.every((s) => s.ai_probability >= 0.8 && s.hints.length >= 1 && s.hints.length <= 3)
+  && aiCoach.flagged_sentences.some((s) => s.tells.length > 0)
+  && aiCoach.flagged_sentences.flatMap((s) => s.suggested_edits).some((e) =>
+    e.anchor_diff.ok === true && e.revised.startsWith("Today, ")),
+  `${aiCoach.count} flagged · ${aiCoach.flagged_sentences.filter((s) => s.tells.length).length} with tells`);
+const probBeforeCoach = aiOffline.verdict.ai_probability;
+const coachAgain = M.coachReport(aiOffline);
+check("coach cannot feed back into ai_probability",
+  aiOffline.verdict.ai_probability === probBeforeCoach
+  && coachAgain.score_independent === true
+  && coachAgain.count === aiCoach.count
+  && M.coachReport({ ...aiOffline, tells: [] }).score_independent === true
+  && aiOffline.verdict.ai_probability === probBeforeCoach,
+  `${probBeforeCoach} unchanged`);
+const codeOffline = await M.offlineAnalyze(
+  fs.readFileSync("data/samples/sample_code_ai.py", "utf8"), "code");
+check("offline code mode: no line rewriting",
+  codeOffline.coach.scope === "code"
+  && codeOffline.coach.count === 0
+  && codeOffline.coach.flagged_sentences.length === 0
+  && codeOffline.coach.summary.includes("essay prose"),
+  codeOffline.coach.summary);
+
+const anchorPass = M.anchorDiff(
+  "The study found 45% of students improved between 2020 and 2024 [12].",
+  "The study found 45% of students improved between 2020 and 2024 [12].");
+const anchorCases = {
+  number: M.anchorDiff("The study found 45% of students improved [12].", "The study found 54% of students improved [12]."),
+  citation: M.anchorDiff("The study found 45% of students improved [12].", "The study found 45% of students improved."),
+  negation: M.anchorDiff("Students did not improve without feedback.", "Students improved without feedback."),
+  formatting: M.anchorDiff("Use **bold** and (parens) here.", "Use **bold and parens here."),
+  url: M.anchorDiff("See https://example.com/a and one.", "See https://example.com/b and one."),
+};
+check("anchor diff mirrors Python: pass + five warning classes",
+  anchorPass.ok === true && anchorPass.warnings.length === 0
+  && !anchorCases.number.ok && anchorCases.number.warnings.some((w) => w.includes("number"))
+  && !anchorCases.citation.ok && anchorCases.citation.warnings.some((w) => w.includes("citation"))
+  && !anchorCases.negation.ok && anchorCases.negation.warnings.some((w) => w.includes("negation"))
+  && !anchorCases.formatting.ok && anchorCases.formatting.warnings.some((w) => w.includes("unbalanced"))
+  && !anchorCases.url.ok && anchorCases.url.warnings.some((w) => w.includes("URL")),
+  [anchorPass, ...Object.values(anchorCases)].map((c) => c.warnings.length).join("/"));
+
+check("split five-model vote makes the page say Not sure without changing the score",
+  M.verdictLabel(0.9, { verdict: { band_override: "model_disagreement", model_agreement: { disagree: true } } }) === "Not sure"
+  && M.verdictLabel(0.1, { verdict: { model_agreement: { disagree: true } } }) === "Not sure"
+  && M.verdictLabel(0.9) === "Looks AI-written"
+  && M.verdictLabel(0.1) === "Looks human"
+  && M.verdictLabel(0.7) === "Not sure");
+
+const aiTxtReport = M.buildReportText(aiOffline);
+const aiCsvReport = M.buildReportCsv(aiOffline);
+check("offline text and csv reports carry margin, agreement and coach",
+  aiTxtReport.includes("Margin         :")
+  && aiTxtReport.includes("not a calibrated probability")
+  && aiTxtReport.includes("COACH HINTS (pattern index, not a probability of authorship)")
+  && aiTxtReport.includes("suggestions never re-score the text")
+  && aiCsvReport.includes('"verdict","confidence_kind","margin"')
+  && aiCsvReport.includes('"verdict","agreement.disagree","false"')
+  && aiCsvReport.includes('"coach","score_independent","true"')
+  && aiCsvReport.includes('"coach_sentence"'),
+  `txt=${aiTxtReport.length} csv=${aiCsvReport.length}`);
+
+const snap = JSON.parse(fs.readFileSync("frontend/calibration.json", "utf8"));
+check("static calibration snapshot for the Evidence jury is present and shaped",
+  snap.models.essay.roc_auc > 0.5
+  && snap.models.code.roc_auc > 0.5
+  && Object.keys(snap.tells).length >= 10
+  && Object.keys(snap.forensics.signals).length >= 10
+  && snap.code_tells.signals && Object.keys(snap.code_tells.signals).length > 0
+  && snap.compression.best.auc != null
+  && snap.formulaic.human_rate != null,
+  `${Object.keys(snap.tells).length} tells · ${Object.keys(snap.forensics.signals).length} forensic signals`);
+
 console.log(`\n${failed === 0 ? "OK" : "FAILED"}  frontend offline parity: ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

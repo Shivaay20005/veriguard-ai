@@ -40,7 +40,8 @@ rather than from memory.
 | **Report parity + segment attribution** | Two deliberately different numbers: whole-document model probability (`ai_percent`) and flagged prose sentences (`report_percent`); prose sentences are flagged at 0.80, non-prose units stay out of the denominator, and report % is numeric only at or above the 20% document rule (otherwise band `inconclusive`, UI `*%`) | Shipped Option A: smoothed single-sentence dense-head logits over ±3 prose sentences, logit-shifted so the mean prose logit equals the document logit; six acceptance tests all pass in `models/segment_report.json`; document path unchanged | A human ≥300-word holdout unit is a recorded false positive (93.95% document score, 100% report %); non-prose units carry the document probability but never count toward prose % | `src/segment_model.py`, `src/predict.py`, `frontend/app.js` |
 | **Grouped evidence panel** | Artifacts → style → human-side → character/discourse rhythm → formatting → code, each row with count, quote and source section | A tell is checkable in one look instead of a flat list sorted by frequency | — | `frontend/app.js` |
 | **Pre-scoring normalization + adversarial evaluation (Phase 2)** | `src/normalize.py` strips and records zero-width characters, stray bidi controls, soft hyphens, exotic spaces and look-alike Cyrillic/Greek letters inside Latin tokens before scoring; SHA-256 and provenance still describe the original bytes; pure-script and RTL/Indic text are left alone | On a 400-document held-out sample (200 human / 200 AI, seed 42) across eight seeded attacks: clean AUC **0.9542**; zero-width **0.8772 → 0.9542**, homoglyph **0.9209 → 0.9542**, combined **0.7760 → 0.9542**, whitespace 0.9552 → 0.9542, all with **100 % exact text restoration**; style attacks (case, synonyms, misspelling, appended paragraph) reported unchanged with no claim of immunity | `models/adversarial_measurements.json`, `src/normalize.py`, `tools/measure_adversarial.py`, `frontend/app.js` |
-| **Contract checks for all of it** | `verify.py` asserts relief can only lower, the floor can only raise, neither can cross its own direction, only known tell kinds ship, the short-text guard refuses prose but passes a code snippet, the report-parity contract holds, pre-scoring normalization restores the four targeted attacks while keeping the original SHA-256 and provenance, and the README still quotes the shipped numbers | **221** offline checks pass (the live `--api` run adds the HTTP contract checks) | — | `verify.py` |
+| **Evidence jury + Student Coach + margin/agreement honesty (Phase 5)** | `src/coach.py` builds a no-auto-act Coach for flagged prose sentences (named surface tell, 2–3 plain-language hints, optional mechanical edits checked by `anchor_diff`) and never re-scores a suggestion; the Evidence jury tab lists each measured signal family with AUC, direction, count, quote and "what this means"; `confidence` is labelled `confidence_kind: "margin"` (`2·|p−0.5|`, not a calibrated probability of authorship); a split five-model vote forces the visible label to `MIXED / UNCERTAIN` (UI `Not sure`) without changing `ai_probability`; static site reads the measured snapshot `frontend/calibration.json` | Held-out sample 600 essays / 400 code files: models split on **31.5 %** of essays (189/600) and **67.5 %** of code (270/400); essay accuracy **94.16 %** unanimous vs **80.42 %** split; high-band override moves **19 of 188** essay documents and **18 of 41** code files to MIXED; Coach audit (80 essays, 306 prose sentences flagged, 256 shown): **37/256** (**14.45 %**) sentences carried a named tell, 2–3 hints each, **10 mechanical edit** candidates all passed the anchor check, score unchanged on 80/80 documents | The margin is not calibrated confidence, the Coach flags patterns not authorship, and the split override lowers some correct high-band calls deliberately — all three labelled in the UI and reports | `src/coach.py`, `src/predict.py`, `backend/main.py`, `frontend/app.js`, `frontend/calibration.json`, `tools/measure_agreement.py`, `tools/render_frontend_calibration.py` |
+| **Contract checks for all of it** | `verify.py` asserts relief can only lower, the floor can only raise, neither can cross its own direction, only known tell kinds ship, the short-text guard refuses prose but passes a code snippet, the report-parity contract holds, pre-scoring normalization restores the four targeted attacks while keeping the original SHA-256 and provenance, the Coach cannot change the score or escape the factual-anchor check, split votes only change the label, and the README still quotes the shipped numbers | **258** offline checks pass (the live `--api` run adds the HTTP contract checks) | — | `verify.py` |
 
 ### Worked example — the same document, two honest numbers
 
@@ -82,15 +83,18 @@ already at 0.80, and cannot run on a document carrying a chat wrapper.
 
 | Panel | What it proves |
 |---|---|
-| **Verdict band** | Weighted ensemble AI probability, the band it falls in, the raw score before human-side relief, and confidence |
+| **Verdict band** | Weighted ensemble AI probability, the band it falls in, the raw score before human-side relief, and the margin (`confidence_kind: "margin"`, `2·|p−0.5|`, labelled as a margin — not a calibrated probability) |
+| **Agreement banner** | Whether the five models agree; a split vote displays `MIXED / UNCERTAIN` (UI `Not sure`) with `band_override: "model_disagreement"` while the probability stays put |
 | **Document heatmap** | Per-sentence / per-line AI probability with hover attribution |
-| **Model consensus** | All five classifiers, each with its own held-out accuracy / F1 / ROC-AUC |
+| **Model consensus** | All five classifiers, each with its own held-out accuracy / F1 / ROC-AUC and an "calls AI"/"calls human" vote at 0.50 |
+| **Evidence jury** | Every measured signal family as its own row: held-out AUC, direction, count, quote and a plain-language "what this means" (reads `frontend/calibration.json` on the static site, API calibration routes when the backend runs) |
+| **Coach** | For flagged prose sentences (≥ 0.80): the named surface tell, 2–3 rewrite hints, and optional mechanical edits vetted by the factual-anchor diff (changed numbers, dropped citations, changed negation, malformed formatting, URLs); never auto-applied and never re-scored |
 | **Stylometry table** | Feature value vs human mean vs AI mean, contribution share, direction |
 | **Surface tells** | Wikipedia-derived signals grouped as paste artifacts, style, human-side, formatting — each counted and quoted |
 | **Compression block** | zlib / gzip / entropy readings with their measured AUC, length control and verdict — displayed, never scored |
 | **Benchmark tab** | Full evaluation table, confusion matrices, Unit-3 experiment charts |
 | **Unit evidence tab** | Where each unit of the syllabus lives in the code and in the UI |
-| **Reports** | Download the forensic report as `.txt` or `.csv`; SHA-256 of the submission |
+| **Reports** | Download the forensic report as `.txt` or `.csv`; SHA-256 of the submission; both carry margin, agreement and Coach fields |
 | **Report parity + reliability** | Document model probability vs flagged prose sentences (20% rule, `*%` below it), non-prose units excluded from the prose denominator, and a muted `not a document verdict` banner under 300 words / 12 code lines |
 
 ---
@@ -310,6 +314,7 @@ model. Two clean demos are not an accuracy estimate — §10 is the accuracy est
 | `GET` | `/samples/{name}` | raw demo text |
 | `POST` | `/analyze` | JSON `{ "text": "...", "mode": "auto" }` |
 | `POST` | `/analyze-file` | multipart `file` + `mode` |
+| `POST` | `/anchor-diff` | JSON `{ "original": "...", "revised": "..." }` — factual-anchor check for a suggested rewrite (changed numbers, dropped citations, changed negation, malformed formatting tokens, URLs); never scores the rewrite |
 | `GET` | `/report/{id}.txt` | downloadable text report |
 | `GET` | `/report/{id}.csv` | downloadable CSV report |
 
@@ -339,7 +344,8 @@ VeriGuard-AI/
 ├── frontend/
 │   ├── index.html              dashboard markup
 │   ├── styles.css              editorial paper design system
-│   └── app.js                  scan flow, charts, exports, offline engine
+│   ├── app.js                  scan flow, charts, exports, offline engine + Coach mirror
+│   └── calibration.json        measured-AUC snapshot for the Evidence jury (generated)
 ├── src/
 │   ├── config.py               paths, constants, MODEL_SPECS, feature contracts
 │   ├── data_loader.py          real dataset download + normalisation + balancing
@@ -355,6 +361,8 @@ VeriGuard-AI/
 │   ├── code_features.py        4 line statistics + word & char TF-IDF, no parser
 │   ├── train.py                Units 1–4 training pipeline + artefact export
 │   ├── segment_model.py        Phase 1 Option A report-parity scoring
+│   ├── normalize.py            Phase 2 pre-scoring input hygiene (strip + record)
+│   ├── coach.py                Phase 5 Coach hints + factual anchor diff (never scored)
 │   └── predict.py              inference, segments, attribution, reports, CLI
 ├── tools/
 │   ├── audit_docs.py           re-checks every docs number against the artifacts (§12)
@@ -368,8 +376,14 @@ VeriGuard-AI/
 │   ├── measure_formulaic.py    formulaic-floor trigger rates and their cost (§10)
 │   ├── measure_holdout.py      pre-2022 human + 2026 AI honest holdout (§10)
 │   ├── measure_segment_report.py  Phase 1 report-parity acceptance tests (§10)
+│   ├── measure_humanizer.py    Phase 4a humanizer benchmark baseline (§10)
+│   ├── measure_adversarial.py  Phase 2 before/after normalizer attack evaluation (§10)
+│   ├── measure_agreement.py    Phase 5 cross-model agreement + Coach held-out audit (§10)
 │   ├── pack_for_colab.py       builds the Colab archive for the Colab path
 │   ├── render_readme_results.py   regenerates the §10 tables from the artifacts
+│   ├── render_frontend_calibration.py  writes frontend/calibration.json from the artifacts
+│   ├── check_frontend_offline.py   runs the Node offline-parity harness
+│   ├── frontend_offline_check.mjs  offline JS ↔ Python parity assertions
 │   ├── smoke_api.py            live API smoke run
 │   └── sync_samples.py         mirrors data/samples into the offline demo set
 ├── colab/
@@ -860,6 +874,19 @@ Documents moved: 0 human, 27 AI (mean lift +0.000 pts on human documents, +0.358
 
 **What normalization fixes, and what it does not.** For the four attacks the normalizer targets (`zero_width`, `homoglyph`, `whitespace`, `combined`) the attacked text is restored exactly to the clean normalized text on every sampled document and AUC returns to the clean **0.9542**. Before normalization the old pipeline read the raw attacked bytes: zero-width spacing, look-alike letters and the combined mix visibly damage ranking and flag rates (table above), while exotic spaces leave the ranking close to clean on this sample (0.9552 vs 0.9542 AUC, +0.10 points, overlapping CIs) — the normalizer still restores the text exactly. The SHA-256 in the response stays the hash of the original submission and the provenance inventory still describes the submitted bytes. The other four attacks (`case_swap`, `synonym_swap`, `misspelling`, `insert_paragraph`) change wording, spelling, case or length, not invisible characters, so the normalizer cannot undo them: their before and after AUC are identical and exact restoration is 0–5% (the 64 sampled documents whose clean corpus text already contained invisible characters normalize the same way in every row). This project makes no claim to fix style attacks — that is a model limitation, not a hygiene bug.
 
+### Cross-model agreement, margin label and Coach mode — Phase 5
+
+`python -m tools.measure_agreement` scores a deterministic sample of the group-disjoint held-out split (600 essays: 300 human / 300 AI; 400 code files: 200 human / 200 AI) with the same five model probabilities and weights `Analyzer.analyze` uses. A document is **split** when at least one model is at or above 0.50 and at least one is below (0 < votes_ai < 5); a split vote forces the visible label to `MIXED / UNCERTAIN` (UI: `Not sure`) with `band_override: "model_disagreement"`, while `ai_probability` is left untouched. The verdict's `confidence` is labelled `confidence_kind: "margin"` — `2·|p−0.5|`, not a calibrated probability of authorship — and `margin` carries the same number under its honest name. Brackets are 95 % percentile bootstrap CIs (1,000 resamples, seed 42).
+
+| Mode | Held-out sample | Ensemble AUC | Split vote | Correct when unanimous | Correct when split | High band (≥ 0.80) moved to MIXED |
+|---|---:|---:|---|---:|---:|---|
+| Essay | 600 | 0.9542 [0.9376–0.9694] | 189/600 = **31.5 %** [27.7–35.2%] | **94.16 %** | **80.42 %** | **19 of 188** (human 0/0, AI 19/188) |
+| Code | 400 | 0.7522 [0.7069–0.8000] | 270/400 = **67.5 %** [62.7–72.0%] | **73.08 %** | **68.89 %** | **18 of 41** (human 0/1, AI 18/40) |
+
+**What agreement buys and costs.** On essays the five models split on **31.5 %** of the sample (189/600), and when they agree the ensemble is right **94.16 %** of the time versus **80.42 %** when split. The override moves **19 of 188** essay documents out of the high band — all 19 of them AI in this sample, with 0 human high-band documents touched because none of the 300 sampled human essays reached the high band. Code is far noisier: the models split on **67.5 %** of code files and the override pulls **18 of 41** high-band code results to MIXED. Changing the label never changes the probability; the score, relief, formulaic floor and report parity remain the same numbers.
+
+**Coach is a pattern index, not a probability of authorship.** The Coach tab reads the already-computed segments and never re-scores a suggestion: in the held-out audit (80 essays, 306 prose sentences flagged at ≥ 0.80 across them, first 256 shown) every flagged sentence got 2–3 plain-language rewrite hints. **37/256** (**14.45 %**) carried a named surface tell (`rule_of_three` ×22, `copula_avoidance` ×3, `ai_vocab_2026` ×3, `ai_vocab_2024` ×3, `formulaic_framing` ×3, `negative_parallelism` ×3); the rest get generic clarity hints. Only mechanical edits are offered as text replacements — **10 mechanical edit** candidates in the slice, 10 passing the factual-anchor check and 0 warned (the anchor check flags changed numbers, dropped citations, changed negation, malformed formatting tokens and URLs). The detector score was unchanged on 80/80 documents, and a regression test monkeypatches `coach_report` out to prove the Coach cannot feed back into `ai_probability`. Suggestions are never shown as "will now pass": the panel prints "Pattern index, not a probability of authorship." Writing help is for clarity and voice, not for defeating academic-integrity checks.
+
 Full training run on this machine: **342.6 s**.
 <!-- RESULTS-END -->
 
@@ -870,6 +897,10 @@ Full training run on this machine: **342.6 s**.
 * **Invisible characters prove a path, not an author.** A zero-width space inside a word is worth investigating, but the same characters arrive from Word, Google Docs, PDF extraction and ordinary web copy. The scan reports an exact inventory; it never adds points to the score, and `0` does not mean the text is human.
 * **Adversarial attacks have two halves.** Invisible-character, exotic-space and look-alike-letter attacks are neutralised before scoring by the Phase 2 normalizer (`src/normalize.py`), which records every change in `normalization` while `sha256` and `provenance` describe the original upload. Attacks that change wording, spelling, case or length (rephrasing, synonym swaps, misspellings, appended paragraphs) are **not** fixed by normalization: §10 reports their before/after AUC unchanged and makes no claim of immunity.
 * **Normalization is deterministic hygiene, not authorship evidence.** It does not lower a score by itself and does not hide an attack: the report prints what was removed or replaced, the original SHA-256 stays on the response, and the attack table in §10 shows what returns to the clean score and what does not.
+* **Margin is not calibrated confidence.** `verdict.confidence` is `2·|p−0.5|` and is explicitly labelled `confidence_kind: "margin"` (with the same number in `verdict.margin`). A 70 % probability gives a 40-point margin; that is distance from a coin flip, not a calibrated probability of authorship. Platt/isotonic calibration on the held-out split was not shipped, and nothing in the UI or reports calls the margin a probability of being right.
+* **Cross-model agreement is a label guard, not a fix.** When the five models split (at least one vote ≥ 0.50 and one below), the visible band is overridden to `MIXED / UNCERTAIN` (UI `Not sure`, `band_override: "model_disagreement"`) while `ai_probability` is unchanged. On the held-out sample that happens on 31.5 % of essays and 67.5 % of code files; the override moves 19/188 high-band essay documents and 18/41 high-band code files to MIXED. Some of those were AI correct calls — that is the deliberate price of not printing a confident label over a split jury.
+* **Coach is a pattern index, not a probability of authorship.** Coach hints describe surface patterns (rule of three, copula avoidance, vocabulary, paste artifacts, formatting) and offer clarity rewrites; they are never re-scored, never shown as "will now pass", and the detector score is unchanged on every audited document. Mechanical edits are checked by `anchor_diff` for changed numbers, dropped citations, changed negation, malformed formatting tokens and URLs, but the check is mechanical: a human still reads the sentence. Code mode gets no line rewrites. This is a writing-clarity tool, not a humanizer or an evasion tool.
+* **Evidence jury AUCs measure separation, not authorship.** Each row quotes a family's held-out ROC-AUC, direction, count and an example quote; an AUC of 0.5 is a coin flip. The static deployment loads the measured snapshot `frontend/calibration.json` (generated from the same artifacts by `tools.render_frontend_calibration`), so what the jury shows on Vercel is what the measurement tools wrote.
 * **Domain shift.** A detector trained on PERSUADE/DAIGT essays and Codeforces code
   will drift on other genres (lab reports, legal text, enterprise Java).
 * **Style is not authorship.** The syllabic and closed-class features separate
@@ -940,20 +971,24 @@ Full training run on this machine: **342.6 s**.
 * `python verify.py` runs the end-to-end check: loads the bundles, analyses the four
   demo submissions, validates the response contract, checks the README drift guard,
   and prints a pass/fail table. Add `--api http://127.0.0.1:8000` to also exercise
-  every HTTP route and the live `/analyze` contract. Current counts: **221** offline;
+  every HTTP route and the live `/analyze` contract. Current counts: **258** offline;
   `--api` adds the live API contract checks.
-* Eleven of those checks read this README back: the shipped relief rate, the rescue and
+* The README drift checks read this README back: the shipped relief rate, the rescue and
   demotion counts, the stacked AUC pair, the compression AUC and its length control,
   the strongest forensic reading and its length control, the code-tell verdict and its
-  out-of-fold AUC, the formulaic trigger rates and moved counts, the 21 signal names and
-  the change-log heading must still be present.
+  out-of-fold AUC, the formulaic trigger rates and moved counts, the humanizer baseline
+  numbers, the adversarial before/after AUCs, the Phase 5 agreement split rates and
+  unanimous-vs-split accuracy, the high-band override counts, the Coach held-out audit
+  numbers, the margin label and disclaimer tokens, the 21 signal names and the
+  change-log heading must still be present.
   A number that changes in the artifacts but not here fails the gate.
 * The §10 tables are generated by `python -m tools.render_readme_results` from
   `evaluation_report.json`, `dense_ablation.json`, `tell_measurements.json`,
   `compression_measurements.json`, `forensic_measurements.json`,
   `code_tell_measurements.json`, `formulaic_measurements.json`,
-  `holdout_report.json`, `segment_report.json`, `humanizer_measurements.json`
-  and `adversarial_measurements.json`. Hand-copied metrics drift; these cannot.
+  `holdout_report.json`, `segment_report.json`, `humanizer_measurements.json`,
+  `adversarial_measurements.json` and `agreement_measurements.json`. Hand-copied
+  metrics drift; these cannot.
 * `python -m tools.measure_tells` re-derives every tell AUC and the relief sweep on
   the held-out split. It caches the 2,734 ensemble predictions in the system temp
   directory, so a second run takes ~40 s instead of ~5 min.
@@ -963,6 +998,15 @@ Full training run on this machine: **342.6 s**.
   attacks 400 group-disjoint test essays with eight RAID-style transforms and scores
   each copy before and after `normalize_for_scoring`, writing
   `models/adversarial_measurements.json`.
+* `python -m tools.measure_agreement` scores 600 held-out essays and 400 held-out code
+  files with the five shipped models and reads the Coach over 80 held-out essays,
+  writing `models/agreement_measurements.json` (split-vote rates, accuracy when
+  unanimous vs split, high-band override counts, Coach tell coverage and score
+  independence). `python -m tools.render_frontend_calibration` regenerates
+  `frontend/calibration.json` from the measurement artifacts so the static deployment's
+  Evidence jury shows the measured AUCs without a backend; `tools/check_frontend_offline.py`
+  runs `tools/frontend_offline_check.mjs` under Node to compare the browser heuristic,
+  Coach mirror, anchor diff and report builders against Python.
 * `python -m tools.measure_holdout` re-runs the honest holdout (640 pre-2022 human
   documents from three sources, 56 modern-AI essays from five generators) with
   percentile bootstrap CIs; `python -m tools.measure_segment_report` re-runs the six
@@ -1346,6 +1390,7 @@ reader can re-run the proof instead of trusting the paragraph.
 | 2026-12-17 | **Phase 1 Option A report parity** — prose-only segment units, sentence flag at 0.80, 20 % document rule (`*%` / `inconclusive` below it), 300-word essay / 12-line code reliability floor, 30-word hard refusal; smoothed ±3-sentence dense-head logits shifted so the mean prose logit equals the document logit; mirrored in the offline browser heuristic, UI and `.txt` / `.csv` reports | The report shape now matches the Turnitin-style reference without training a separate segment model, and non-prose units can no longer inflate the prose denominator | `models/segment_report.json` all six acceptance tests pass (417-word AI essay band `ai` 100 %; human holdout unit recorded false positive 93.95 % doc / 100 % report; numbered fixture **29.93 % → 80.00 %**, identical under pre-Phase-1 `predict.py`; 121 words → `reliable: false`; 25 words refused; bullets 10 units → 6 prose / 4 non-prose); `verify.py` **209 / 209** offline; `tools/check_frontend_offline.py` **15 / 15**; `tools/audit_docs.py` **73 assertions, 0 failed** |
 | 2026-12-17 | **Phase 4a humanizer baseline** — `tools/measure_humanizer.py` mirrors `research/humanizer-bench.js` on the 2026-09 benchmark (2,572 rows, 1,595 usable; deterministic even sample 300 humanized / 120 raw AI / 120 human), scoring every document through the shipped `Analyzer.analyze(mode="auto")` path with 95 % bootstrap CIs | The paraphrase gap had to be measured before any paraphrase-aware head is proposed; this is the baseline that phase would have to improve | Raw AI flagged at 0.80 **64.17 %** [55.0–72.5] (77/120); humanized **33.00 %** [28.0–38.3] (99/300) — a **31.17-point** drop; benchmark human false-flag rate **15.83 %** [10.0–22.5] (19/120; only 54/120 reliable, so the limitation is stated plainly); per-humanizer table in §10; `models/humanizer_measurements.json` |
 | 2026-12-17 | **Phase 2 adversarial input hygiene + attack evaluation** — `src/normalize.py` strips and records zero-width characters, stray bidi controls, soft hyphens, narrow/exotic spaces and Cyrillic/Greek/Latin look-alike letters in Latin tokens before scoring; scoring, gates, segments and reliability read normalized text while SHA-256, provenance, forensics and telemetry read the original submission; mirrored in the offline browser heuristic and `.txt` / `.csv` reports; `tools/measure_adversarial.py` measures 8 seeded attacks on 400 held-out essays (200 human / 200 AI) before and after normalization | Invisible-character and homoglyph attacks were changing the score without changing what a reader sees; hygiene belongs before the featurizer, but it had to be measured without hiding style attacks that normalization cannot touch | Clean AUC **0.9542** [0.9342–0.9716]; target attacks: zero_width **0.8772 → 0.9542** (+7.70 pts), homoglyph **0.9209 → 0.9542** (+3.33), whitespace 0.9552 → 0.9542 (−0.10, overlapping CIs), combined **0.7760 → 0.9542** (+17.82), all **400/400 exact text restored**; style attacks reported unchanged (case_swap 0.9498, synonym_swap 0.9523, misspelling 0.9583, insert_paragraph 0.9647) with no claim to fix them; `models/adversarial_measurements.json`; `verify.py` **221 / 221** offline; `tools/check_frontend_offline.py` **21 / 21**; `tools/audit_docs.py` **93 assertions, 0 failed** |
+| 2026-12-17 | **Phase 5 Student Coach, Evidence jury, margin label and cross-model agreement** — `src/coach.py` adds a no-auto-act Coach over flagged prose sentences (named surface tell + 2–3 plain-language hints + optional mechanical edits vetted by `anchor_diff`); `POST /anchor-diff` exposes the factual-anchor check; the Evidence jury tab renders each measured signal family with AUC, direction, count, quote and "what this means" from `frontend/calibration.json` (static) or the API calibration routes (backend); `verdict.confidence` is labelled `confidence_kind: "margin"` (`2·|p−0.5|`, not a calibrated probability) with `verdict.margin`; a split five-model vote forces `MIXED / UNCERTAIN` (UI `Not sure`, `band_override: "model_disagreement"`) without changing `ai_probability`; `.txt` / `.csv` reports and the offline JS mirror carry all three | A student-facing tool must diagnose patterns and offer clarity edits without becoming a score optimiser or a humanizer; the old `2·|p−0.5|` number was being read as confidence, and a unanimous-looking label could hide a split jury | Held-out sample 600 essays / 400 code files: split vote **31.5 %** (189/600) / **67.5 %** (270/400); essay accuracy **94.16 %** unanimous vs **80.42 %** split; high-band override **19 of 188** essay docs / **18 of 41** code files to MIXED with probability unchanged; Coach audit (80 essays, **306 prose sentences** flagged, 256 shown): **37/256 = 14.45 %** named tells, 2–3 hints each, **10 mechanical edit** candidates all anchor-OK, score unchanged on **80/80** docs; `models/agreement_measurements.json`, `frontend/calibration.json`; `verify.py` **258 / 258** offline; `tools/check_frontend_offline.py` **29 / 29**; `tools/audit_docs.py` **102 assertions, 0 failed**; live `/anchor-diff` API route added but the live API suite could not run in this sandbox (FastAPI/uvicorn not installed) |
 
 **How to keep this file honest.** After a code change that alters behaviour, run:
 
@@ -1360,8 +1405,10 @@ python -m tools.measure_holdout            # pre-2022 human + 2026 AI holdout wi
 python -m tools.measure_segment_report     # Phase 1 report-parity acceptance tests
 python -m tools.measure_humanizer          # Phase 4a humanizer benchmark baseline
 python -m tools.measure_adversarial        # Phase 2 attack evaluation, before/after normalization
+python -m tools.measure_agreement          # Phase 5 agreement split rates + Coach held-out audit
+python -m tools.render_frontend_calibration  # Evidence-jury snapshot from the artifacts
 python tools/check_frontend_offline.py     # browser offline heuristic ↔ Python parity (needs Node)
-python verify.py                           # 221 offline contract + README checks
+python verify.py                           # 258 offline contract + README checks
 python verify.py --api http://127.0.0.1:8000   # --api adds the live API checks
 ```
 

@@ -16,7 +16,8 @@ Numbers source: models/tell_measurements.json, models/compression_measurements.j
 models/forensic_measurements.json, models/code_tell_measurements.json,
 models/formulaic_measurements.json, models/evaluation_report.json,
 models/holdout_report.json, models/segment_report.json,
-models/adversarial_measurements.json. Regenerate karne ke commands file ke end mein hain.
+models/adversarial_measurements.json, models/agreement_measurements.json.
+Regenerate karne ke commands file ke end mein hain.
 
 
 --------------------------------------------------------------------------------
@@ -429,6 +430,16 @@ Ye trick 2025-2026 mein popular hui. Idea simple hai.
   0.18% ho jaata hai, lekin 23.1 points AI chhoot jaate hain. VeriGuard
   false accusation ko zyada mehnga maanta hai.
 
+  Do labels ka saaf matlab:
+    - "confidence" asal mein margin hai: 2*|p - 0.5| * 100, aur response
+      mein `confidence_kind: "margin"` likha hota hai. Ye "sach hone ki
+      probability" nahi hai; coin flip se doori hai. Isliye UI/report ise
+      margin kehta hai, calibrated probability nahi.
+    - Paanch models ka vote split ho (kuch >= 0.50, kuch < 0.50) to visible
+      band MIXED / UNCERTAIN (UI: "Not sure") ho jaata hai, `band_override:
+      "model_disagreement"` ke saath. `ai_probability` bilkul wahi rehta
+      hai; sirf label badalta hai.
+
 4.4 Human relief (bounded)
   Formula:
     adjusted = max( p * (1 - max_relative * boost), p - max_absolute )
@@ -499,6 +510,17 @@ Ye trick 2025-2026 mein popular hui. Idea simple hai.
   - reliability: 300 words se kam prose (ya 12 lines se kam code) par score
     dikhta hai lekin `reliable: false` warning ke saath; 30 words se kam
     prose hard refuse hoti hai.
+  - margin (confidence_kind "margin", not a calibrated probability), aur
+    cross-model agreement: har model ka AI/human vote aur split hone par
+    MIXED / UNCERTAIN label (probability unchanged).
+  - Evidence jury tab: har signal family ka apna row — measured AUC,
+    direction, count, quote aur "what this means". Static site par
+    frontend/calibration.json (measured snapshot) se bharti hai.
+  - Coach tab: flagged prose sentences (>= 0.80) ke liye named surface
+    tell, 2-3 plain-language rewrite hints, aur optional mechanical edits
+    jo factual anchor diff se guzarte hain. Coach sirf pattern index hai,
+    "Pattern index, not a probability of authorship." — koi suggestion
+    re-score nahi hota aur detector score kabhi nahi badalta.
   - disclaimer
 
   Ek discount jo reader ko dikhe nahi, wo bug se alag nahi hota. Isliye
@@ -584,6 +606,49 @@ Standard deviation (CV table mein)
   Ye model ki limitation hai, hygiene bug nahi. Exact numbers README §10
   table aur models/adversarial_measurements.json mein hain.
 
+6.7 Student Coach, Evidence jury aur margin/agreement (Phase 5)
+  Ye teen additions student ki madad ke liye hain, detector ko "beat"
+  karne ke liye nahi. Coach sirf clarity aur voice ke hints deta hai
+  (Wikipedia signs / blader list jaise surface patterns); ye humanizer
+  ya evasion tool nahi hai. Suggestion kabhi "ab pass ho jayega" nahi
+  kehta — panel par likha hota hai: "Pattern index, not a probability of
+  authorship."
+
+  Coach (src/coach.py, sirf essay prose):
+    - 0.80+ par flagged prose sentences, max 12 dikhte hain (flagged_total
+      sab ginata hai).
+    - Har sentence par named tell ho to wo (jaise rule_of_three,
+      copula_avoidance, ai_vocab_2024, paste artifact) aur 2-3 hints.
+    - Mechanical edits (markup, zero-width, NBSP, smart quotes, do
+      template phrases) hi text replacement ke roop mein aate hain; har
+      edit factual anchor diff se guzarta hai jo changed numbers, dropped
+      citations, changed negation, malformed formatting tokens aur URLs
+      par warning deta hai.
+    - API: POST /anchor-diff {original, revised}. Ye rewrite ko score
+      nahi karta.
+    - Code mode mein line rewrite nahi hota (sirf essay prose ke hints).
+
+  Evidence jury:
+    - Har signal family ka row: measured held-out AUC, direction, count,
+      quote, aur plain-language "what this means".
+    - Static deployment (Vercel) par numbers frontend/calibration.json se
+      aate hain, jo tools/render_frontend_calibration.py artifacts se
+      generate karta hai; backend chalne par API calibration routes.
+
+  Margin aur agreement (held-out sample: 600 essays, 400 code files):
+    - Essay split vote: 189/600 = 31.5% [27.7-35.2%]; code split:
+      270/400 = 67.5% [62.7-72.0%].
+    - Essay accuracy: unanimous 94.16%, split 80.42%.
+    - High-band override: essay 19 of 188 docs, code 18 of 41 docs MIXED
+      hue; probability bilkul unchanged.
+    - Coach audit (80 essays, 306 prose sentences flagged, 256 shown):
+      37/256 = 14.45% sentences par named tell, 2-3 hints har sentence,
+      10 mechanical edit candidates sab anchor-check pass, 80/80 docs
+      par score unchanged.
+    - Margin: confidence_kind "margin" (2*|p-0.5|), calibrated
+      probability nahi.
+    Exact numbers README §10 aur models/agreement_measurements.json mein.
+
 
 --------------------------------------------------------------------------------
 7. PRACTICAL: REPORT KAISE PADHEIN
@@ -617,6 +682,13 @@ Step 7c Invisible-character block padhein: total, verdict (none/present/
         word ke beech hai ya bidi bina RTL script ke hai, wo investigate
         karne layak hai; warna ye sirf copy-paste ka nishaan hai. Is block
         ka number score mein nahi jaata.
+Step 7d Agreement banner dekhein: agar paanch models split hain to label
+        MIXED / UNCERTAIN ("Not sure") hoga, chahe number 80%+ ho. Margin
+        ko probability na samjhein; confidence_kind "margin" hai.
+Step 7e Evidence jury mein har signal family ka AUC, direction aur quote
+        dekhein; 0.5 = coin flip. Coach tab mein flagged sentences ke tells
+        aur hints padhein, aur mechanical edit se pehle anchor diff ki
+        warnings zaroor padhein. Coach "will pass" ka promise nahi karta.
 Step 8  Human review. Har report mein likha hai, aur wo sirf legal cover nahi
         hai: model galti karta hai.
 
@@ -649,6 +721,16 @@ Out-of-fold    Model ne jo data dekha hi nahi, us par score (honest gain).
 Held-out split Wo data jo training mein nahi tha; sirf test ke liye.
 30-word floor Prose par minimum input; isse chhota text score ke liye kaafi
                evidence nahi deta, isliye tool mana kar deta hai.
+Margin         verdict.confidence ka honest naam: 2*|p-0.5|*100; calibrated
+               probability nahi (confidence_kind "margin").
+Agreement      Paanch models ke votes; split (kuch >=0.50, kuch <0.50) hone
+               par label MIXED / UNCERTAIN, probability unchanged.
+Evidence jury  Har signal family ka row: AUC, direction, count, quote,
+               "what this means".
+Coach          Flagged prose sentences par named tell + 2-3 rewrite hints;
+               pattern index, not a probability of authorship; auto-act nahi.
+Anchor diff    Suggested rewrite mein changed numbers, dropped citations,
+               changed negation, malformed tokens, URLs ki warning.
 
 
 --------------------------------------------------------------------------------
@@ -695,6 +777,16 @@ Style attacks      : case_swap 0.9498, synonym_swap 0.9523, misspelling 0.9583,
                      insert_paragraph 0.9647 — before = after, no immunity claim
 Normalization      : SHA-256 + provenance stay on original submission; pure-script
                      Russian still refused; Indic joiners and RTL bidi preserved
+Phase 5 agreement  : 600 held-out essays / 400 code files; essay split 189/600 =
+                     31.5% [27.7-35.2%], code split 270/400 = 67.5% [62.7-72.0%];
+                     essay accuracy unanimous 94.16% vs split 80.42%; high-band
+                     override 19 of 188 essays, 18 of 41 code files -> MIXED;
+                     probability unchanged
+Phase 5 coach      : 80 held-out essays, 306 prose sentences flagged, 256 shown;
+                     37/256 = 14.45% named tell; 2-3 hints each; 10 mechanical
+                     edit candidates, all anchor-check pass; 80/80 score unchanged
+Phase 5 margin     : confidence_kind "margin" (2*|p-0.5|), not a calibrated
+                     probability; Evidence jury snapshot frontend/calibration.json
 
 
 --------------------------------------------------------------------------------
@@ -710,10 +802,13 @@ python -m tools.measure_formulaic      # formulaic gate rates + FPR/recall cost
 python -m tools.measure_holdout        # 640 pre-2022 human docs + 56 modern-AI holdout
 python -m tools.measure_segment_report # Phase 1 report parity acceptance tests
 python -m tools.measure_adversarial    # Phase 2 before/after normalization attack eval
+python -m tools.measure_agreement      # Phase 5 agreement split rates + Coach audit
+python -m tools.render_frontend_calibration  # frontend/calibration.json from artifacts
+python tools/check_frontend_offline.py # offline JS <-> Python parity (needs Node)
 python -m tools.audit_docs             # docs ke numbers artifacts se match karte hain?
 python -m tools.audit_docs --api http://127.0.0.1:8000
 python -m tools.ablate_dense            # dense-block ablation
-python verify.py                       # 221 offline checks
+python verify.py                       # 258 offline checks
 python verify.py --api http://127.0.0.1:8000   # --api adds the live API checks
 
 Artifacts:
@@ -728,6 +823,8 @@ Artifacts:
   models/segment_report.json
   models/adversarial_measurements.json
   models/humanizer_measurements.json
+  models/agreement_measurements.json
+  frontend/calibration.json
 
 
 --------------------------------------------------------------------------------

@@ -67,6 +67,7 @@ CONTRACT = {
     "segment_summary": dict,
     "telemetry": dict,
     "model_context": dict,
+    "coach": dict,
 }
 
 REMOVED_SCOPE = ("projection", "cluster", "kmeans", "svd")
@@ -87,16 +88,36 @@ def validate_payload(label: str, res: dict) -> None:
 
     # The label must be derived from the number, not chosen independently of it:
     # a page that prints 63.7 % and says HIGH AI is the bug this band exists to stop.
+    # Phase 5: a split five-model vote overrides the label to MIXED / UNCERTAIN
+    # without touching the score.
+    agreement = verdict.get("model_agreement") or {}
+    disagree = bool(agreement.get("disagree"))
     if isinstance(prob, (int, float)):
         expected_label = (
-            "LIKELY HUMAN" if prob < C.VERDICT_THRESHOLDS["human_max"]
+            "MIXED / UNCERTAIN" if disagree
+            else "LIKELY HUMAN" if prob < C.VERDICT_THRESHOLDS["human_max"]
             else "MIXED / UNCERTAIN" if prob < C.VERDICT_THRESHOLDS["ai_min"]
             else "HIGH AI PROBABILITY"
         )
         check(
             f"{label}: band matches probability",
             verdict.get("label") == expected_label,
-            f"{prob:.4f} -> {verdict.get('label')}",
+            f"{prob:.4f} -> {verdict.get('label')}" + (" (model disagreement)" if disagree else ""),
+        )
+        check(
+            f"{label}: disagreement override consistent",
+            (verdict.get("band_override") == "model_disagreement") == disagree
+            and (verdict.get("risk") == "medium" if disagree else True),
+            f"override={verdict.get('band_override')} risk={verdict.get('risk')}",
+        )
+        margin = round(abs(float(prob) - 0.5) * 200, 2)
+        check(
+            f"{label}: margin labelled as margin",
+            verdict.get("confidence_kind") == "margin"
+            and isinstance(verdict.get("margin"), (int, float))
+            and abs(float(verdict["margin"]) - margin) < 0.011
+            and abs(float(verdict.get("confidence", -1)) - margin) < 0.011,
+            f"kind={verdict.get('confidence_kind')} margin={verdict.get('margin')}",
         )
 
     # Human relief: raw and adjusted must both be present, relief may only ever
@@ -186,6 +207,49 @@ def validate_payload(label: str, res: dict) -> None:
         if not (0.0 <= float(m.get("ai_probability", -1)) <= 1.0)
     ]
     check(f"{label}: model probabilities valid", not bad_models, f"bad: {bad_models}" if bad_models else "")
+    vote_ai = sum(1 for m in models if float(m.get("ai_probability", 0)) >= 0.5)
+    spread = round(max((float(m["ai_probability"]) for m in models), default=0)
+                   - min((float(m["ai_probability"]) for m in models), default=0), 4)
+    check(
+        f"{label}: model votes reconcile",
+        agreement.get("available") is True
+        and agreement.get("total") == len(models)
+        and agreement.get("votes_ai") == vote_ai
+        and agreement.get("votes_human") == len(models) - vote_ai
+        and agreement.get("disagree") == (0 < vote_ai < len(models))
+        and abs(float(agreement.get("spread", -1)) - spread) < 0.001,
+        f"{vote_ai}/{len(models)} AI · disagree={agreement.get('disagree')} · spread={agreement.get('spread')}",
+    )
+
+    # Phase 5: Coach is a pattern index, score-independent, with factual anchors.
+    coach = res.get("coach") or {}
+    flagged = coach.get("flagged_sentences") or []
+    check(
+        f"{label}: coach block contract",
+        coach.get("score_independent") is True
+        and "Pattern index" in str(coach.get("disclaimer", ""))
+        and coach.get("count") == len(flagged)
+        and len(flagged) <= 12
+        and all(
+            isinstance(item.get("hints"), list) and 1 <= len(item["hints"]) <= 3
+            and isinstance(item.get("tells"), list)
+            and isinstance(item.get("suggested_edits"), list)
+            and all("anchor_diff" in edit for edit in item["suggested_edits"])
+            for item in flagged
+        ),
+        f"count={coach.get('count')} scope={coach.get('scope')}",
+    )
+    if flagged:
+        check(
+            f"{label}: coach flags prose only at 80%+",
+            all(float(item.get("ai_probability", 0)) >= 0.8 for item in flagged)
+            and res.get("mode") == "essay"
+            and all(
+                res["segments"][item["index"]].get("is_prose") is not False
+                and res["segments"][item["index"]].get("type") != "line"
+                for item in flagged
+            ),
+        )
 
     features = res.get("features", [])
     expected = 16 if res.get("mode") == "essay" else 4
@@ -825,6 +889,258 @@ def run_model_checks() -> int:
             ", ".join(f"{row['attack']} {row['before_auc']}" for row in style_rows),
         )
 
+    # ---- Phase 5: student-facing Coach, factual anchors, margin label and
+    # model-agreement override. The core gate is score independence: the Coach
+    # is attached after the score is final and can never feed back into it.
+    from src import predict as predict_mod  # noqa: PLC0415
+    from src.coach import COACH_DISCLAIMER, COACH_NOTE, anchor_diff, coach_report  # noqa: PLC0415
+    from src.predict import _band  # noqa: PLC0415
+
+    HIGH_BAND_THRESHOLD = C.VERDICT_THRESHOLDS["ai_min"]
+    ai_essay_text, _ = predict_mod._demo_text("ai-essay")
+    res_with_coach = analyzer.analyze(ai_essay_text, mode="essay")
+    original_coach_fn = predict_mod.coach_report
+    try:
+        predict_mod.coach_report = lambda result: {}
+        res_without_coach = analyzer.analyze(ai_essay_text, mode="essay")
+    finally:
+        predict_mod.coach_report = original_coach_fn
+    check(
+        "phase5: coach cannot change the detector score",
+        res_with_coach["verdict"]["ai_probability"] == res_without_coach["verdict"]["ai_probability"]
+        and res_with_coach["verdict"]["ai_percent"] == res_without_coach["verdict"]["ai_percent"]
+        and res_with_coach["verdict"]["label"] == res_without_coach["verdict"]["label"]
+        and res_with_coach["coach"]["count"] > 0
+        and res_without_coach.get("coach") == {},
+        f"with={res_with_coach['verdict']['ai_percent']}% without={res_without_coach['verdict']['ai_percent']}% "
+        f"coach_count={res_with_coach['coach']['count']}",
+    )
+    before_prob = res_with_coach["verdict"]["ai_probability"]
+    for item in res_with_coach["coach"]["flagged_sentences"]:
+        for edit in item["suggested_edits"]:
+            anchor_diff(item["text"], edit["revised"])
+    recomputed = coach_report(res_with_coach)
+    check(
+        "phase5: coach suggestions never mutate ai_probability",
+        res_with_coach["verdict"]["ai_probability"] == before_prob
+        and recomputed["score_independent"] is True
+        and recomputed["count"] == res_with_coach["coach"]["count"]
+        and "Pattern index" in COACH_NOTE
+        and "Pattern index" in COACH_DISCLAIMER
+        and "probability of authorship" in COACH_DISCLAIMER,
+        f"{before_prob:.4f} unchanged · {recomputed['count']} flagged sentence(s)",
+    )
+    essay_coach = res_with_coach["coach"]
+    sample_flagged = essay_coach["flagged_sentences"][0]
+    check(
+        "phase5: coach names tells, gives 1-3 hints and anchor-checked edits",
+        essay_coach["scope"] == "essay"
+        and 80 <= essay_coach["flag_at"] * 100 <= 80.0001
+        and all(float(item["ai_probability"]) >= 0.8 for item in essay_coach["flagged_sentences"])
+        and all(1 <= len(item["hints"]) <= 3 for item in essay_coach["flagged_sentences"])
+        and all(
+            isinstance(edit["anchor_diff"].get("warnings"), list) and "ok" in edit["anchor_diff"]
+            for item in essay_coach["flagged_sentences"]
+            for edit in item["suggested_edits"]
+        ),
+        f"{essay_coach['count']} flagged · first tells={[t['key'] for t in sample_flagged['tells']]} "
+        f"edits={[e['label'] for e in sample_flagged['suggested_edits']]}",
+    )
+    anchor_cases = {
+        "unchanged anchors pass": anchor_diff(
+            "The study found 45% of students improved between 2020 and 2024 [12].",
+            "The study found 45% of students improved between 2020 and 2024 [12].",
+        ),
+        "changed number warns": anchor_diff(
+            "The study found 45% of students improved between 2020 and 2024 [12].",
+            "The study found 54% of students improved between 2020 and 2024 [12].",
+        ),
+        "dropped citation warns": anchor_diff(
+            "The study found 45% of students improved [12].",
+            "The study found 45% of students improved.",
+        ),
+        "changed negation warns": anchor_diff(
+            "Students did not improve without feedback.",
+            "Students improved without feedback.",
+        ),
+        "broken formatting warns": anchor_diff(
+            "Use **bold** and (parens) here.",
+            "Use **bold and parens here.",
+        ),
+        "changed URL warns": anchor_diff(
+            "See https://example.com/a and one.",
+            "See https://example.com/b and one.",
+        ),
+    }
+    check(
+        "phase5: anchor diff flags numbers, citations, negation, formatting and URLs",
+        anchor_cases["unchanged anchors pass"]["ok"] is True
+        and anchor_cases["unchanged anchors pass"]["warnings"] == []
+        and not anchor_cases["changed number warns"]["ok"]
+        and any("number" in w for w in anchor_cases["changed number warns"]["warnings"])
+        and not anchor_cases["dropped citation warns"]["ok"]
+        and any("citation" in w for w in anchor_cases["dropped citation warns"]["warnings"])
+        and not anchor_cases["changed negation warns"]["ok"]
+        and any("negation" in w for w in anchor_cases["changed negation warns"]["warnings"])
+        and not anchor_cases["broken formatting warns"]["ok"]
+        and any("unbalanced" in w for w in anchor_cases["broken formatting warns"]["warnings"])
+        and not anchor_cases["changed URL warns"]["ok"]
+        and any("URL" in w for w in anchor_cases["changed URL warns"]["warnings"]),
+        "6 anchor cases · "
+        + str([len(c["warnings"]) for c in anchor_cases.values()]),
+    )
+    code_coach = results["ai-code"]["coach"]
+    check(
+        "phase5: code mode never rewrites lines",
+        code_coach["scope"] == "code"
+        and code_coach["count"] == 0
+        and code_coach["flagged_sentences"] == []
+        and "essay prose" in code_coach["summary"],
+        code_coach["summary"],
+    )
+    band_cases = {
+        "hi_agree": _band(0.90, disagree=False),
+        "hi_split": _band(0.90, disagree=True),
+        "lo_split": _band(0.10, disagree=True),
+        "mid": _band(0.70, disagree=False),
+    }
+    check(
+        "phase5: model disagreement forces MIXED / UNCERTAIN without moving the score",
+        band_cases["hi_agree"]["label"] == "HIGH AI PROBABILITY"
+        and band_cases["hi_split"]["label"] == "MIXED / UNCERTAIN"
+        and band_cases["hi_split"]["risk"] == "medium"
+        and band_cases["hi_split"]["override"] == "model_disagreement"
+        and band_cases["lo_split"]["label"] == "MIXED / UNCERTAIN"
+        and band_cases["mid"]["label"] == "MIXED / UNCERTAIN"
+        and band_cases["mid"]["override"] is None,
+        ", ".join(f"{k}={v['label']}" for k, v in band_cases.items()),
+    )
+    code_verdict = results["ai-code"]["verdict"]
+    check(
+        "phase5: split sample vote shows override and keeps raw probability",
+        code_verdict["model_agreement"]["disagree"] is True
+        and 0 < code_verdict["model_agreement"]["votes_ai"] < 5
+        and code_verdict["label"] == "MIXED / UNCERTAIN"
+        and code_verdict["band_override"] == "model_disagreement"
+        and abs(code_verdict["ai_probability"] - 0.6155) < 0.01,
+        f"votes {code_verdict['model_agreement']['votes_ai']}/{code_verdict['model_agreement']['total']} "
+        f"· p={code_verdict['ai_probability']:.4f}",
+    )
+    essay_verdict = results["ai-essay"]["verdict"]
+    essay_report = Analyzer.report_text(results["ai-essay"])
+    essay_csv = Analyzer.report_csv(results["ai-essay"])
+    check(
+        "phase5: text and csv reports label margin, agreement and coach",
+        essay_verdict["confidence_kind"] == "margin"
+        and abs(essay_verdict["margin"] - round(abs(essay_verdict["ai_probability"] - 0.5) * 200, 2)) < 0.011
+        and "Margin         :" in essay_report
+        and "not a calibrated probability" in essay_report
+        and "Agreement      :" in essay_report
+        and "COACH HINTS (pattern index, not a probability of authorship)" in essay_report
+        and "suggestions never re-score the text" in essay_report
+        and '"verdict","confidence_kind","margin"' in essay_csv
+        and '"verdict","agreement.disagree"' in essay_csv
+        and '"coach","score_independent"' in essay_csv
+        and '"coach_sentence"' in essay_csv,
+        f"margin={essay_verdict['margin']} rows={'coach_sentence' in essay_csv}",
+    )
+    cal_path = ROOT / "frontend" / "calibration.json"
+    check("phase5: frontend calibration snapshot exists", cal_path.exists(), cal_path.name)
+    if cal_path.exists():
+        snap = json.loads(cal_path.read_text(encoding="utf-8"))
+        tell_art = json.loads((ROOT / "models" / "tell_measurements.json").read_text(encoding="utf-8"))
+        eval_art = json.loads((ROOT / "models" / "evaluation_report.json").read_text(encoding="utf-8"))
+        tell_map = {row["signal"]: row["auc"] for row in tell_art["univariate_auc"]}
+        best_aucs = {
+            mode: next(m["roc_auc"] for m in eval_art[mode]["models"] if m["key"] == eval_art[mode]["best_model"])
+            for mode in ("essay", "code")
+        }
+        check(
+            "phase5: calibration snapshot matches measured artifacts",
+            all(set(row) == {"auc", "orientation"} for row in snap["tells"].values())
+            and set(snap["tells"]) == set(tell_map)
+            and all(abs(snap["tells"][sig]["auc"] - tell_map[sig]) < 1e-9 for sig in snap["tells"])
+            and all(abs(snap["models"][mode]["roc_auc"] - best_aucs[mode]) < 1e-9 for mode in ("essay", "code"))
+            and snap["forensics"]["signals"]
+            and snap["code_tells"]["signals"]
+            and snap["compression"]["best"]["auc"] is not None
+            and snap["formulaic"]["human_rate"] is not None,
+            f"{len(snap['tells'])} tells · {len(snap['forensics']['signals'])} forensic signals · "
+            f"essay AUC {snap['models']['essay']['roc_auc']:.4f}",
+        )
+
+    agreement_path = C.ROOT / "models" / "agreement_measurements.json"
+    check("phase5: agreement artifact exists", agreement_path.exists(), agreement_path.name)
+    if agreement_path.exists():
+        agr = json.loads(agreement_path.read_text(encoding="utf-8"))
+        e_mode = agr["modes"]["essay"]
+        c_mode = agr["modes"]["code"]
+        e_votes = sum(e_mode["vote_distribution"][f"{k}_ai"] for k in (1, 2, 3, 4))
+        c_votes = sum(c_mode["vote_distribution"][f"{k}_ai"] for k in (1, 2, 3, 4))
+        check(
+            "phase5: agreement artifact uses group-disjoint held-out sample",
+            agr["split"]["essay"]["sampled"] == 600
+            and agr["split"]["code"]["sampled"] == 400
+            and e_mode["documents"] == 600 and c_mode["documents"] == 400
+            and e_mode["human_documents"] == 300 and e_mode["ai_documents"] == 300
+            and c_mode["human_documents"] == 200 and c_mode["ai_documents"] == 200
+            and agr["split"]["essay"]["test_documents"] == 2734
+            and agr["split"]["code"]["test_documents"] == 1445,
+            f"essay {e_mode['documents']} / code {c_mode['documents']}",
+        )
+        check(
+            "phase5: agreement split rates and accuracy recorded",
+            e_mode["split"]["hits"] == e_votes and c_mode["split"]["hits"] == c_votes
+            and e_mode["vote_distribution"]["0_ai"] + e_votes + e_mode["vote_distribution"]["5_ai"] == 600
+            and c_mode["vote_distribution"]["0_ai"] + c_votes + c_mode["vote_distribution"]["5_ai"] == 400
+            and all(
+                block["ci95"][0] <= block.get("rate", block.get("auc")) <= block["ci95"][1]
+                for mode in (e_mode, c_mode)
+                for block in (mode["split"], mode["auc"], mode["accuracy_at_50"])
+            )
+            and all(
+                mode["agreement_vs_truth"]["unanimous"]["documents"]
+                + mode["agreement_vs_truth"]["split"]["documents"] == mode["documents"]
+                for mode in (e_mode, c_mode)
+            )
+            and e_mode["agreement_vs_truth"]["unanimous"]["accuracy"]
+            > e_mode["agreement_vs_truth"]["split"]["accuracy"],
+            f"essay split {e_mode['split']['rate']:.3f} · code split {c_mode['split']['rate']:.3f}",
+        )
+        check(
+            "phase5: agreement high-band override counts reconcile",
+            all(
+                mode["high_band_override"]["would_be_overridden"]
+                <= mode["high_band_override"]["weighted_high_band"]
+                and mode["high_band_override"]["human_high_band_overridden"]
+                <= mode["high_band_override"]["human_high_band"]
+                and mode["high_band_override"]["ai_high_band_overridden"]
+                <= mode["high_band_override"]["ai_high_band"]
+                and mode["high_band_override"]["probability_unchanged"] is True
+                for mode in (e_mode, c_mode)
+            )
+            and e_mode["high_band_override"]["threshold"] == HIGH_BAND_THRESHOLD
+            and c_mode["high_band_override"]["threshold"] == HIGH_BAND_THRESHOLD,
+            f"essay {e_mode['high_band_override']['would_be_overridden']}/"
+            f"{e_mode['high_band_override']['weighted_high_band']} · code "
+            f"{c_mode['high_band_override']['would_be_overridden']}/"
+            f"{c_mode['high_band_override']['weighted_high_band']}",
+        )
+        coach_agr = agr["coach"]
+        check(
+            "phase5: coach held-out audit confirms score independence",
+            coach_agr["documents"] == 80
+            and coach_agr["score_independent_documents"] == 80
+            and coach_agr["probability_unchanged_documents"] == 80
+            and 1 <= coach_agr["hints_min"] <= coach_agr["hints_max"] <= 3
+            and coach_agr["mechanical_edits"] == coach_agr["mechanical_edits_anchor_ok"]
+            + coach_agr["mechanical_edits_anchor_warned"]
+            and coach_agr["sentences_with_named_tell"] + coach_agr["sentences_generic_hints"]
+            == coach_agr["flagged_shown"],
+            f"{coach_agr['flagged_shown']} sentences · {coach_agr['mechanical_edits']} edits · "
+            f"{coach_agr['probability_unchanged_documents']}/80 unchanged",
+        )
+
     # ---- the markdown-image stripper must stay linear. An unmatched "!["
     # used to rescan to end-of-line from every occurrence: minutes on 200k.
     t0 = time.perf_counter()
@@ -904,6 +1220,18 @@ def run_api_checks(base: str) -> None:
             check("GET /scatter/essay removed", False, f"still returns {status}")
         except urllib.error.HTTPError as exc:
             check("GET /scatter/essay removed", exc.code == 404, f"HTTP {exc.code}")
+
+        status, diff = api_post(base, "/anchor-diff", {
+            "original": "The study found 45% of students improved [12].",
+            "revised": "The study found 54% of students improved.",
+        })
+        check(
+            "POST /anchor-diff catches changed number and dropped citation",
+            status == 200 and diff.get("ok") is False
+            and any("number" in w for w in diff.get("warnings", []))
+            and any("citation" in w for w in diff.get("warnings", [])),
+            f"ok={diff.get('ok')} warnings={len(diff.get('warnings', []))}",
+        )
 
         status, res = api_post(base, "/analyze", {"text": "This is a verification probe. " * 12, "mode": "essay"})
         validate_payload("api /analyze", res)
@@ -1039,6 +1367,51 @@ def run_readme_checks() -> None:
             f"{moved['human_documents']} human, {moved['ai_documents']} AI" in text,
             f"moved {moved['human_documents']} / {moved['ai_documents']}",
         )
+    agreement_path = C.ROOT / "models" / "agreement_measurements.json"
+    if agreement_path.exists():
+        agr = json.loads(agreement_path.read_text(encoding="utf-8"))
+        e_mode = agr["modes"]["essay"]
+        c_mode = agr["modes"]["code"]
+        check(
+            "readme: agreement split rates",
+            f"{e_mode['split']['rate'] * 100:.1f} %" in text
+            and f"{c_mode['split']['rate'] * 100:.1f} %" in text,
+            f"essay {e_mode['split']['rate'] * 100:.1f} % · code {c_mode['split']['rate'] * 100:.1f} %",
+        )
+        check(
+            "readme: agreement accuracy agree vs split",
+            f"{e_mode['agreement_vs_truth']['unanimous']['accuracy'] * 100:.2f} %" in text
+            and f"{e_mode['agreement_vs_truth']['split']['accuracy'] * 100:.2f} %" in text,
+            f"{e_mode['agreement_vs_truth']['unanimous']['accuracy'] * 100:.2f} % vs "
+            f"{e_mode['agreement_vs_truth']['split']['accuracy'] * 100:.2f} %",
+        )
+        check(
+            "readme: agreement high-band override counts",
+            f"{e_mode['high_band_override']['would_be_overridden']} of "
+            f"{e_mode['high_band_override']['weighted_high_band']}" in text
+            and f"{c_mode['high_band_override']['would_be_overridden']} of "
+                f"{c_mode['high_band_override']['weighted_high_band']}" in text,
+            f"essay {e_mode['high_band_override']['would_be_overridden']} · "
+            f"code {c_mode['high_band_override']['would_be_overridden']}",
+        )
+        coach_agr = agr["coach"]
+        check(
+            "readme: coach held-out audit numbers",
+            f"{coach_agr['sentences_with_named_tell']}/{coach_agr['flagged_shown']}" in text
+            and f"{coach_agr['share_named_tell'] * 100:.2f} %" in text
+            and f"{coach_agr['flagged_total']} prose sentences" in text
+            and f"{coach_agr['mechanical_edits']} mechanical edit" in text,
+            f"{coach_agr['sentences_with_named_tell']}/{coach_agr['flagged_shown']} named tells · "
+            f"{coach_agr['mechanical_edits']} edits",
+        )
+        check(
+            "readme: margin is labelled margin",
+            "confidence_kind" in text
+            and "not a calibrated probability" in text
+            and "Pattern index, not a probability of authorship." in text,
+            "margin + disclaimer named",
+        )
+
     documented = sum(1 for item in signals if f"`{item['signal']}`" in text)
     check(
         "readme: every measured signal documented",

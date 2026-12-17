@@ -1244,6 +1244,115 @@
     .tell-density { display: none; }
   }
 
+  /* ── Phase 5: agreement, margin, evidence jury and coach ─────────────── */
+  .agreement-banner {
+    margin: 10px 0 0; padding: 9px 12px; border: 1px solid var(--rule-2);
+    background: var(--amber-bg, var(--sheet)); color: var(--ink);
+    font-size: 12.5px; line-height: 1.5;
+  }
+  .agreement-banner[data-tone="agree"] { background: var(--best-bg, var(--sheet)); }
+  .agreement-banner[data-tone="disagree"] { border-color: var(--ochre); }
+  .margin-readout {
+    margin: 8px 0 0; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .02em; color: var(--muted); line-height: 1.55;
+  }
+
+  .jury-list {
+    display: flex; flex-direction: column; gap: 1px; background: var(--rule);
+    border: 1px solid var(--rule-2); margin-top: 14px;
+  }
+  .jury-row {
+    display: grid; grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) auto;
+    gap: 6px 18px; padding: 14px 16px; background: var(--sheet);
+  }
+  .jury-family { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .jury-family strong {
+    font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink);
+    letter-spacing: .005em;
+  }
+  .jury-direction {
+    font-family: var(--mono); font-size: 9px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .jury-direction[data-tone="ai"] { color: var(--oxide); }
+  .jury-direction[data-tone="human"] { color: var(--moss); }
+  .jury-direction[data-tone="neutral"] { color: var(--slate); }
+  .jury-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .jury-count-line {
+    font-family: var(--mono); font-size: 10.5px; color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .jury-quote {
+    font-family: var(--display); font-size: 14px; font-style: italic;
+    color: var(--ink-2); overflow-wrap: anywhere;
+  }
+  .jury-meaning { font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 78ch; }
+  .jury-auc {
+    font-family: var(--mono); font-size: 10.5px; color: var(--ink-2);
+    text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+    display: flex; flex-direction: column; gap: 3px; align-items: flex-end;
+  }
+  .jury-auc b { font-family: var(--display); font-size: 22px; font-weight: 400; color: var(--ink); line-height: 1; }
+  .jury-auc span { color: var(--muted); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; max-width: 18ch; white-space: normal; }
+  .jury-foot { margin: 10px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); max-width: 92ch; }
+
+  .coach-banner {
+    display: grid; gap: 4px; margin: 4px 0 0; padding: 12px 14px;
+    border: 1px solid var(--rule-2); background: var(--sheet);
+    font-size: 12.5px; line-height: 1.55; color: var(--ink-2);
+  }
+  .coach-banner strong {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--orange, var(--oxide)); font-weight: 600;
+  }
+  .coach-summary {
+    margin: 12px 0 0; font-family: var(--mono); font-size: 11px;
+    letter-spacing: .02em; color: var(--muted); line-height: 1.5;
+  }
+  .coach-list { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+  .coach-item {
+    border: 1px solid var(--rule); background: var(--sheet); padding: 16px 16px 14px;
+  }
+  .coach-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .coach-kicker {
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .coach-prob {
+    font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums;
+    color: var(--oxide);
+  }
+  .coach-sentence {
+    margin: 6px 0 0; font-family: var(--display); font-size: 18px; line-height: 1.35;
+    color: var(--ink);
+  }
+  .coach-block { margin-top: 12px; }
+  .coach-block h4 {
+    margin: 0 0 5px; font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--ink-2); font-weight: 600;
+  }
+  .coach-tells { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+  .coach-tells li { font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+  .coach-tells q { font-family: var(--display); font-style: italic; }
+  .coach-hints { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+  .coach-hints li { font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+  .coach-edits { display: grid; gap: 8px; }
+  .coach-edit {
+    border: 1px solid var(--rule); background: var(--paper); padding: 9px 11px;
+  }
+  .coach-edit-label { font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .coach-edit-revised { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+  .coach-anchor { margin: 5px 0 0; font-family: var(--mono); font-size: 10px; line-height: 1.5; color: var(--moss); }
+  .coach-anchor.is-warn { color: var(--oxide-ink); }
+  .coach-empty-note { margin: 0; padding: 14px; border: 1px solid var(--rule); background: var(--sheet); font-family: var(--mono); font-size: 11px; line-height: 1.55; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .jury-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .jury-body { grid-column: 1 / -1; }
+    .jury-family { grid-column: 1; }
+    .jury-auc { grid-column: 2; grid-row: 1; }
+  }
+
   /* ── unit charts ────────────────────────────────────────────────────── */
   .unit-charts {
     display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
