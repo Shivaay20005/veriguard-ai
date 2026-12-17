@@ -1,0 +1,246 @@
+{
+  "meta": {
+    "name": "veriguard-humanizer-lexicon",
+    "version": "1.0.0",
+    "compiled": "2026-12-17",
+    "sources": [
+      "Dodaios/ste80-humanizer (MIT) — references/word-swaps.md, references/ai-tells.md",
+      "harshaneel/humanize (MIT) — skills/humanize/SKILL.md banned word list",
+      "blader/humanizer (MIT) — SKILL.md pattern families A–F",
+      "lynote-ai/humanize-text (MIT) — docs/techniques.md, docs/pipeline.md"
+    ]
+  },
+  "banned": {
+    "core_ai_vocabulary": {
+      "severity": 2,
+      "terms": ["delve", "delves", "delving", "leverage", "leveraging", "utilize", "utilizes", "robust", "comprehensive", "streamline", "foster", "fosters", "facilitate", "facilitates", "pivotal", "nuanced", "multifaceted", "crucial", "enduring", "garner", "garners", "vibrant", "tapestry", "testament", "interplay", "intricate", "intricacies", "landscape", "showcase", "showcases", "showcasing", "highlight", "highlights", "highlighting", "underscore", "underscores", "underscoring", "align with", "aligns with"]
+    },
+    "hedge_clusters": {
+      "severity": 2,
+      "terms": ["it is important to note", "it is worth mentioning", "notably", "it's worth noting", "in many cases", "generally speaking", "it can be argued", "to some extent", "arguably", "in most cases"]
+    },
+    "formulaic_openers": {
+      "severity": 2,
+      "terms": ["in today's fast-paced world", "in conclusion", "in summary", "to summarize", "to sum up", "it goes without saying", "needless to say", "at the end of the day", "at its core", "under the hood", "when it comes to", "in the realm of", "in the world of", "in the landscape of"]
+    },
+    "transitions": {
+      "severity": 1,
+      "terms": ["furthermore", "moreover", "it is clear that", "this highlights", "this underscores", "as previously mentioned", "it turns out that"]
+    },
+    "significance_inflation": {
+      "severity": 2,
+      "terms": ["stands as a testament to", "marks a pivotal moment in", "indelible mark", "evolving landscape", "setting the stage for", "deeply rooted in", "plays a vital role", "a key turning point", "represents a shift in", "paves the way for"]
+    },
+    "promotional": {
+      "severity": 1,
+      "terms": ["nestled in the heart of", "in the heart of", "breathtaking", "must-visit", "stunning", "boasts a rich heritage", "renowned for", "groundbreaking", "game-changer", "game changer", "cutting-edge", "state-of-the-art", "world-class", "seamless", "seamlessly", "effortless", "effortlessly", "transformative", "revolutionary", "unlock", "empower", "elevate", "supercharge"]
+    },
+    "quantifier_inflation": {
+      "severity": 2,
+      "terms": ["a myriad of", "a plethora of", "the landscape of"]
+    },
+    "authority_tropes": {
+      "severity": 2,
+      "terms": ["the real question is", "what really matters", "the deeper issue", "the heart of the matter"]
+    },
+    "scaffolding": {
+      "severity": 1,
+      "terms": ["let's dive in", "let's dive into", "let's explore", "let's break this down", "let's break it down", "here's what you need to know", "now let's look at", "without further ado"]
+    },
+    "disclaimers": {
+      "severity": 2,
+      "terms": ["as of my training cutoff", "up to my last training update", "while specific details are limited based on available information", "based on what I know up to", "as an ai", "as a language model", "i don't have access to", "i do not have access to"]
+    },
+    "sycophancy": {
+      "severity": 2,
+      "terms": ["great question", "you're absolutely right", "that's an excellent point"]
+    },
+    "closers": {
+      "severity": 1,
+      "terms": ["happy to jump on a call", "let me know if you have any questions", "feel free to reach out", "i hope this helps", "looking forward to connecting soon"]
+    },
+    "binary_framing": {
+      "severity": 1,
+      "terms": ["whether you're", "whether you are"]
+    }
+  },
+  "patterns": [
+    {
+      "id": "not_just_but",
+      "category": "staging",
+      "severity": 2,
+      "regex": "\\bnot\\s+(?:just|only|merely|simply|about)\\b[^.!?\\n]{0,80}?\\bbut\\b",
+      "hint": "Say the positive claim directly instead of 'not X but Y'."
+    },
+    {
+      "id": "more_than_just",
+      "category": "staging",
+      "severity": 1,
+      "regex": "\\bmore than just\\b",
+      "hint": "Drop the 'more than just' framing and state what the thing is or does."
+    },
+    {
+      "id": "staged_opener",
+      "category": "staging",
+      "severity": 2,
+      "regex": "\\b(?:in today's|in an era|in a world|in the age of|when it comes to|at the end of the day|let's face it|picture this|imagine a world)\\b",
+      "hint": "Delete the run-up and start with the point."
+    },
+    {
+      "id": "forced_triad",
+      "category": "rhythm",
+      "severity": 1,
+      "regex": "\\b[a-z]+ly,\\s+[a-z]+ly,\\s+and\\s+[a-z]+ly\\b",
+      "hint": "Cut the three-item adverb list to the one or two items that matter."
+    },
+    {
+      "id": "em_dash",
+      "category": "punctuation",
+      "severity": 1,
+      "regex": "—",
+      "hint": "Use a comma, a period, or parentheses instead of the em dash."
+    },
+    {
+      "id": "semicolon",
+      "category": "punctuation",
+      "severity": 1,
+      "regex": ";",
+      "hint": "Split the sentence in two instead of joining with a semicolon."
+    },
+    {
+      "id": "curly_quotes",
+      "category": "punctuation",
+      "severity": 1,
+      "regex": "[“”‘’]",
+      "hint": "Use straight quotes and apostrophes."
+    },
+    {
+      "id": "hyphen_stack",
+      "category": "rhythm",
+      "severity": 1,
+      "regex": "\\b[a-z]+-[a-z]+(?:\\s+[a-z]+-[a-z]+){2,}\\b",
+      "hint": "Three or more hyphenated pairs in a row read like ad copy; rewrite the phrase."
+    },
+    {
+      "id": "ing_tail",
+      "category": "inflation",
+      "severity": 2,
+      "regex": ",\\s+(?:highlighting|underscoring|emphasizing|showcasing|reflecting|reflects?|demonstrating|illustrating|enabling|ensuring|fostering|contributing|signaling|marking|solidifying)\\b",
+      "hint": "Turn the trailing '-ing' clause into its own sentence with a subject and verb, or cut it."
+    },
+    {
+      "id": "copula_avoidance",
+      "category": "inflation",
+      "severity": 1,
+      "regex": "\\b(?:serves|serving|stands|standing|acts|acting|functions|functioning)\\s+as\\b",
+      "hint": "Use plain 'is' or 'are' where that is what you mean."
+    },
+    {
+      "id": "significance_inflation",
+      "category": "inflation",
+      "severity": 2,
+      "regex": "\\b(?:stands? as a testament|pivotal moment|indelible mark|marks? a (?:key )?turning point|plays? a (?:vital|crucial|key) role|underscores? the importance|reflects? broader|speaks? volumes|paves? the way|sets? the stage for)\\b",
+      "hint": "Cut the claim of importance or replace it with the concrete consequence."
+    },
+    {
+      "id": "vague_authority",
+      "category": "authority",
+      "severity": 2,
+      "regex": "\\b(?:experts|studies|researchers|industry leaders|observers|critics|analysts)\\s+(?:say|suggest|note|agree|believe|argue|have (?:noted|shown))\\b",
+      "hint": "Name the source or state the point as your own."
+    },
+    {
+      "id": "it_is_known",
+      "category": "authority",
+      "severity": 1,
+      "regex": "\\b(?:it is|it's)\\s+(?:widely\\s+)?(?:believed|known|said|argued|recognized|understood)\\s+that\\b",
+      "hint": "Say who believes or said it, or drop the framing."
+    },
+    {
+      "id": "chatbot_residue",
+      "category": "artifact",
+      "severity": 2,
+      "regex": "\\b(?:as an AI(?: language model)?|i (?:don't|do not) have access to|up to my (?:last )?(?:training|knowledge) (?:cutoff|update)|as of my (?:last )?(?:training|knowledge) (?:cutoff|update)|based on (?:the )?(?:available |provided )?information|i hope this helps|let me know if you (?:have|need)|feel free to (?:reach out|ask))\\b",
+      "hint": "Delete the assistant wrapper and keep only the content."
+    },
+    {
+      "id": "sycophancy_opener",
+      "category": "artifact",
+      "severity": 2,
+      "regex": "(?:^|(?<=[.!?]\\s))(?:sure|certainly|of course|absolutely|great question)[!,]",
+      "hint": "Delete the polite opener and start with the answer."
+    },
+    {
+      "id": "scaffolding",
+      "category": "formulaic",
+      "severity": 1,
+      "regex": "\\b(?:let's dive in|let's dive into|let's explore|let's break (?:this|it) down|here's what you need to know|now let's (?:look|turn)|without further ado|buckle up)\\b",
+      "hint": "Delete the tutorial scaffolding and get to the content."
+    },
+    {
+      "id": "binary_framing",
+      "category": "staging",
+      "severity": 1,
+      "regex": "\\bwhether\\s+(?:you're|you are|it's|it is|[a-z]+)\\b[^.!?\\n]{0,60}\\bor\\b",
+      "hint": "State the actual case instead of 'whether X or Y'."
+    },
+    {
+      "id": "not_only_but_also",
+      "category": "staging",
+      "severity": 2,
+      "regex": "\\bnot only\\b[^.!?\\n]{0,60}\\bbut\\s+also\\b",
+      "hint": "Say the two things plainly without the 'not only ... but also' scaffold."
+    },
+    {
+      "id": "rhetorical_opener",
+      "category": "staging",
+      "severity": 1,
+      "regex": "(?:^|(?<=[.!?]\\s))(?:why|how|what)\\s+(?:is|are|do|does|did|would|could)\\b[^?\\n]{0,80}\\?",
+      "hint": "Answer the question directly instead of opening with it."
+    },
+    {
+      "id": "filler_weasel",
+      "category": "hedge",
+      "severity": 1,
+      "regex": "\\b(?:it is important to (?:note|remember)|keep in mind that|please note that|it should be noted that)\\b",
+      "hint": "Delete the filler and state the sentence itself."
+    }
+  ],
+  "contractions": {
+    "it is": "it's",
+    "it does not": "it doesn't",
+    "it did not": "it didn't",
+    "it cannot": "it can't",
+    "it will": "it'll",
+    "it would": "it'd",
+    "that is": "that's",
+    "there is": "there's",
+    "what is": "what's",
+    "do not": "don't",
+    "does not": "doesn't",
+    "did not": "didn't",
+    "cannot": "can't",
+    "can not": "can't",
+    "will not": "won't",
+    "would not": "wouldn't",
+    "should not": "shouldn't",
+    "could not": "couldn't",
+    "is not": "isn't",
+    "are not": "aren't",
+    "was not": "wasn't",
+    "were not": "weren't",
+    "have not": "haven't",
+    "has not": "hasn't",
+    "had not": "hadn't",
+    "you are": "you're",
+    "we are": "we're",
+    "they are": "they're",
+    "we have": "we've",
+    "they have": "they've",
+    "you have": "you've",
+    "i am": "i'm",
+    "i have": "i've",
+    "i will": "i'll",
+    "i would": "i'd"
+  }
+}
